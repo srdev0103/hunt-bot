@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 5 (Detection & Tracking) complete
+## Current status: Phase 6 (Decision Engine) complete
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -17,7 +17,25 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Memory collections (monster lists from memory) → game state monsters            | Done (`MemoryInspection:Collections`, `memlab array`) |
 | Phase 5: OpenCV detection (capture, template matching, world projection)        | Done (needs templates in `Detection:Templates`)      |
 | Phase 5: monster tracking (memory + visual fusion, identity, velocity)          | Done                                                 |
-| Decision, Hunting, Automation                                                   | **Not implemented** (Phases 6–8)                     |
+| Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done (advisory on the dashboard until Phase 7)      |
+| Hunting state machine, Automation                                               | **Not implemented** (Phases 7–8)                     |
+
+### Decision rules
+
+The dashboard's **Current target** row shows what the rules recommend (e.g. `Goblin #2 · 7.2 tiles · Approach (advisory)`);
+hover over it for the reason and how every candidate scored or why it was rejected. Nothing is executed yet.
+Tune the rules under `Decision` in `appsettings.json`, for example:
+
+```json
+"Decision": {
+  "TargetPriorities": { "Orc": 2, "Skeleton": 1 },
+  "IgnoredTargets": [ "Guard" ],
+  "AttackRange": 1,
+  "HealHpRatio": 0.5
+}
+```
+
+Try it without the game: set `GameState:DataSource` to `Simulation`.
 
 ### Visual detection (optional, supplementary)
 
@@ -93,6 +111,15 @@ dotnet run --project src/LineageClassicHunter.App
 | `Tracking:GateDistance` / `MaxMissedFrames`      | `2.0` / `3`              | Association distance / visual track lifetime           |
 | `Tracking:VelocitySmoothing`                     | `0.5`                    | Velocity smoothing factor (0–1]                        |
 | `Tracking:RequireLabelMatch` / `IncludeVisualOnlyTracks` | `true` / `true`  | Association rules                                      |
+| `Decision:DistanceMetric`                        | `Chebyshev`              | `Chebyshev`, `Euclidean` or `Manhattan`                |
+| `Decision:AttackRange` / `MaxTargetDistance` / `LeashDistance` | `1` / `12` / `16` | Attack range, acquisition range, keep-target range |
+| `Decision:TargetPriorities` / `AllowedTargets` / `IgnoredTargets` | `{}` / `[]` / `[]` | Priority by monster name; name filters |
+| `Decision:PriorityWeight` / `LowHpWeight` / `DistanceWeight` | `10` / `5` / `1` | Score weights                                    |
+| `Decision:SwitchMargin`                          | `5`                      | Score lead needed to switch targets                    |
+| `Decision:StuckTimeoutSeconds` / `IgnoreStuckTargetSeconds` | `8` / `30`    | Abandon a target without progress; ignore it for a while |
+| `Decision:MaxTrackAgeSeconds` / `AllowVisualOnlyTargets` / `MinVisualConfidence` | `2` / `true` / `0.85` | Candidate validation |
+| `Decision:HealHpRatio` / `HealingCooldownSeconds` | `0.5` / `3`             | Healing rule                                           |
+| `Decision:RestHpRatio` / `RestMpRatio` / `RestUntilHpRatio` | `0.6` / `0.2` / `0.9` | Resting rule                                 |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

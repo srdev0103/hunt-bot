@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.MemoryInspection;
+using LineageClassicHunter.Infrastructure.Hosting;
 using LineageClassicHunter.MemoryInspection.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace LineageClassicHunter.MemoryInspection;
 
 /// <summary>
-/// Lifecycle participant for Module 3: refreshes <see cref="IMemoryInspector"/> on a background task
+/// Lifecycle participant for Module 3: refreshes <see cref="IMemoryInspector"/> on a background worker
 /// at <see cref="MemoryInspectionSettings.PollingIntervalMilliseconds"/> while the application runs.
 /// </summary>
 /// <remarks>Starts after Windows Integration (order 200), whose process selection it depends on.</remarks>
@@ -15,15 +16,8 @@ internal sealed partial class MemoryInspectionModule : IApplicationModule, IAsyn
 {
     public const int ModuleOrder = 300;
 
-    private static readonly TimeSpan SynchronousDisposeTimeout = TimeSpan.FromSeconds(5);
-
-    private readonly IMemoryInspector _inspector;
-    private readonly TimeProvider _timeProvider;
+    private readonly PollingWorker _worker;
     private readonly ILogger<MemoryInspectionModule> _logger;
-    private readonly TimeSpan _pollingInterval;
-    private readonly Lock _sync = new();
-    private CancellationTokenSource? _cancellation;
-    private Task? _pollingLoop;
 
     public MemoryInspectionModule(
         IMemoryInspector inspector,
@@ -33,144 +27,43 @@ internal sealed partial class MemoryInspectionModule : IApplicationModule, IAsyn
     {
         ArgumentNullException.ThrowIfNull(inspector);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        ArgumentNullException.ThrowIfNull(logger);
 
-        _inspector = inspector;
-        _timeProvider = timeProvider;
         _logger = logger;
-        _pollingInterval = settings.Value.PollingInterval;
+        _worker = new PollingWorker(Name, settings.Value.PollingInterval, () => inspector.Refresh(), timeProvider, logger);
     }
 
     public string Name => "Memory Inspection";
 
     public int Order => ModuleOrder;
 
-    public bool IsMonitoring
-    {
-        get
-        {
-            lock (_sync)
-            {
-                return _pollingLoop is { IsCompleted: false };
-            }
-        }
-    }
+    public bool IsMonitoring => _worker.IsRunning;
 
     public Task InitializeAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        lock (_sync)
-        {
-            if (_pollingLoop is not null)
-            {
-                throw new InvalidOperationException("Memory inspection polling is already running.");
-            }
-
-            _cancellation = new CancellationTokenSource();
-            var token = _cancellation.Token;
-            _pollingLoop = Task.Run(() => RunPollingLoopAsync(token), CancellationToken.None);
-        }
-
-        LogStarted(_pollingInterval.TotalMilliseconds);
+        _worker.Start();
+        LogStarted(_worker.Interval.TotalMilliseconds);
         return Task.CompletedTask;
     }
 
     public async Task ShutdownAsync(CancellationToken cancellationToken)
     {
-        var (cancellation, loop) = Detach();
-        if (cancellation is null || loop is null)
+        if (!_worker.IsRunning)
         {
             return;
         }
 
-        try
-        {
-            await cancellation.CancelAsync().ConfigureAwait(false);
-            await loop.WaitAsync(cancellationToken).ConfigureAwait(false);
-            LogStopped();
-        }
-        finally
-        {
-            cancellation.Dispose();
-        }
+        await _worker.StopAsync(cancellationToken).ConfigureAwait(false);
+        LogStopped();
     }
 
-    public async ValueTask DisposeAsync() => await ShutdownAsync(CancellationToken.None).ConfigureAwait(false);
+    public ValueTask DisposeAsync() => _worker.DisposeAsync();
 
-    public void Dispose()
-    {
-        var (cancellation, loop) = Detach();
-        if (cancellation is null || loop is null)
-        {
-            return;
-        }
-
-        cancellation.Cancel();
-        try
-        {
-            loop.Wait(SynchronousDisposeTimeout);
-        }
-        catch (AggregateException)
-        {
-            // Cancellation is handled inside the loop; other errors were logged by Poll().
-        }
-        finally
-        {
-            cancellation.Dispose();
-        }
-    }
-
-    private (CancellationTokenSource? Cancellation, Task? Loop) Detach()
-    {
-        lock (_sync)
-        {
-            var result = (_cancellation, _pollingLoop);
-            _cancellation = null;
-            _pollingLoop = null;
-            return result;
-        }
-    }
-
-    private async Task RunPollingLoopAsync(CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(_pollingInterval, _timeProvider);
-        try
-        {
-            do
-            {
-                Poll();
-            }
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Normal shutdown.
-        }
-    }
-
-    private void Poll()
-    {
-        try
-        {
-            _inspector.Refresh();
-        }
-        catch (ObjectDisposedException)
-        {
-            // The container is shutting down.
-        }
-        catch (Exception ex)
-        {
-            LogPollFailed(ex);
-        }
-    }
+    public void Dispose() => _worker.Dispose();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Memory inspection polling started (every {IntervalMs} ms)")]
     private partial void LogStarted(double intervalMs);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Memory inspection polling stopped")]
     private partial void LogStopped();
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Unexpected error while polling memory inspection")]
-    private partial void LogPollFailed(Exception exception);
 }

@@ -16,6 +16,8 @@ src/
   LineageClassicHunter.GameStateProvider       Module 4: data providers, merge, validation, centralized state (Phase 4)
   LineageClassicHunter.Detection               Module 5: GDI capture + OpenCV template matching + screen→world projection (Phase 5)
   LineageClassicHunter.Tracking                Module 6: identity/position/velocity tracking, memory + visual fusion (Phase 5)
+  LineageClassicHunter.Decision                Module 7: rule-based target selection and action determination (Phase 6)
+  LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker (references no solution project)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
   LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
@@ -27,6 +29,8 @@ tests/
   LineageClassicHunter.GameStateProvider.Tests Providers, merge/validation rules, manager, simulation, registration
   LineageClassicHunter.Detection.Tests         Synthetic scenes (OpenCV-drawn sprites), projection, real GDI capture
   LineageClassicHunter.Tracking.Tests          Association, fusion, ageing, velocity, event-driven updates
+  LineageClassicHunter.Decision.Tests          Every rule, scoring, switching/stuck scenarios, full hunt sequence, advisor
+  LineageClassicHunter.Infrastructure.Hosting.Tests  PollingWorker lifecycle, error isolation, idempotent stop
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -34,20 +38,21 @@ tests/
 ## Dependency rules
 
 ```
-            Abstractions            (references nothing)
-           ▲     ▲      ▲
-           │     │      │
-         Core  Logging  <Module>    (reference Abstractions only; never each other's implementations)
-           ▲     ▲      ▲
-           └─────┴──────┘
-                App                 (composition root: the only project that references implementations)
+     Abstractions               Infrastructure.Hosting      (both reference no solution project)
+      ▲     ▲      ▲                  ▲
+      │     │      │                  │
+    Core  Logging  <Module> ──────────┘                    (modules: Abstractions + Hosting only; never each other)
+      ▲     ▲      ▲
+      └─────┴──────┘
+           App                 (composition root: the only project that references implementations)
 ```
 
 1. `Abstractions` references only the .NET base class library.
-2. `Core`, infrastructure and module projects reference `Abstractions` and never the UI.
-3. Modules communicate only through interfaces in `Abstractions`.
-4. Only `App` references WPF and concrete implementations.
-5. These rules are enforced by `LineageClassicHunter.Architecture.Tests`.
+2. `Infrastructure.Hosting` (shared module utilities such as `PollingWorker`) references no solution project.
+3. Module projects reference `Abstractions` and, optionally, `Infrastructure.Hosting`; never another module or the UI.
+4. Modules communicate only through interfaces in `Abstractions`.
+5. Only `App` references WPF and concrete implementations.
+6. These rules are enforced by `LineageClassicHunter.Architecture.Tests`.
 
 ## Module map
 
@@ -59,7 +64,7 @@ tests/
 | 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`) |
 | 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`) |
 | 6 | Monster Tracking | `Tracking` | **Implemented** (`IMonsterTracker`) |
-| 7 | Decision Engine | `Decision` | Provisional interface: `ITargetSelector` |
+| 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
 | 8 | Hunting Engine | `Hunting` | Provisional interface: `IHuntingEngine`; `HuntingState` enum (8 spec states) |
 | 9 | Automation Engine | `Automation` | Provisional interface: `IInputController` |
 | 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
@@ -147,6 +152,42 @@ from the game state. Feeding detections back into the game state as an `IScreenA
 dependency cycle. The spec's data flow (Detection → Tracking ← Game State) is followed instead;
 `IScreenAnalysisDataProvider` remains available for non-circular screen data (e.g. reading the HP bar).
 
+## Decision Engine (Module 7)
+
+`IDecisionEngine.Decide(state, tracking, memory, now)` is **pure**: all history the rules need (engaged target and its
+progress, temporarily ignored targets, last healing time, resting flag) travels in `DecisionMemory`, which is passed in
+and returned. The same input always gives the same decision.
+
+**Action rules** (first match wins):
+
+| # | Condition | Action |
+|---|-----------|--------|
+| 1 | Game state unavailable / player position unknown | Wait |
+| 2 | Player dead | Wait |
+| 3 | HP ≤ `HealHpRatio` and healing cooldown elapsed | UseHealing (even in combat) |
+| 4 | Not engaged and (HP < `RestHpRatio` or MP < `RestMpRatio` or resting and HP < `RestUntilHpRatio`) | Rest |
+| 5 | Target within `AttackRange` | Attack |
+| 6 | Target farther away | Approach |
+| 7 | No target | Search |
+
+**Target selection** (`ITargetSelector`):
+
+1. *Validation*: alive, same map, confirmed within `MaxTrackAgeSeconds`, within `MaxTargetDistance` (`LeashDistance`
+   for the engaged target), allowed/ignored name lists, not temporarily ignored, visual-only tracks confident enough.
+   Every rejection is recorded with its reason.
+2. *Score*: `priority × PriorityWeight + (1 − HP) × LowHpWeight − distance × DistanceWeight`; ties are broken by
+   distance, then track ID.
+3. *Switching*: keep the engaged target unless it becomes invalid, makes **no progress** (HP not falling and distance not
+   shrinking) for `StuckTimeoutSeconds` (then ignore it for `IgnoreStuckTargetSeconds`), or another candidate beats it
+   by more than `SwitchMargin` (hysteresis).
+
+**Distance evaluation**: Chebyshev (default; a diagonal tile step costs 1), Euclidean or Manhattan; positions on different
+maps have no distance.
+
+**Advisor**: `IDecisionAdvisor` re-runs the engine whenever the game state or tracking changes and shows the
+recommendation on the dashboard ("Current target … (advisory)"). It executes nothing; the Hunting Engine (Phase 7) will
+own the real decision loop and call `IDecisionEngine` directly.
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -207,10 +248,14 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D21 | Memory fields map to game state by naming convention (`GameStateFieldNames`) | No second mapping file to maintain; analysis-only fields simply use other names |
 | D22 | Providers are pulled (`Collect`) by a polling manager, not pushed | One deterministic merge per tick; the providers stay trivial snapshots of upstream modules |
 | D23 | The data source (Live / Simulation) is chosen at composition time | Live and simulated providers are never mixed in one state |
-| D24 | The polling loop is now duplicated in four modules (Windows Integration, Memory, Game State, Detection) | Recommended refactor: a shared hosting utility project; needs approval because modules currently depend only on Abstractions |
+| D24 | ~~The polling loop is duplicated in four modules~~. **Resolved (approved)**: the loop lives once in `Infrastructure.Hosting.PollingWorker`; the four modules compose it | Removes about 300 lines of duplicated lifecycle code; the dependency rule now allows modules to reference `Infrastructure.Hosting` |
 | D25 | Memory collections (tables of structures) extend Module 3's contracts additively (`Collections` init property, `IMemoryDataReader.ReadCollections`) | Monster lists come from memory; existing callers are unaffected |
 | D26 | OpenCV binding: OpenCvSharp4 (Apache-2.0), referenced only by the Detection module | Permissive licence; enforced by an architecture test |
 | D27 | Visual detections are fused at Tracking, not via `IScreenAnalysisDataProvider` | Avoids a Game State ↔ Detection dependency cycle (see above) |
 | D28 | Capture via GDI desktop DC, not Windows.Graphics.Capture | Plain P/Invoke, no WinRT projection; limitation: only visible windows |
 | D29 | Tracking is event-driven and has no polling loop | Updates exactly when its inputs change; avoids a fifth copy of the loop |
 | D30 | `MonsterDetector.Current` is lock-free (volatile immutable snapshot) | A detection pass can take tens of ms; readers (UI, tracker) must not wait |
+| D31 | The decision engine is pure; its memory is explicit input/output (`DecisionMemory`) | Reproducible, testable decisions; the Hunting Engine owns where the memory lives |
+| D32 | `IDecisionEngine` and `IDecisionAdvisor` added next to the spec's `ITargetSelector` | Action determination is a separate responsibility from target selection; the advisor makes rules visible before Phase 7 |
+| D33 | Default distance metric is Chebyshev | Tile-based movement where diagonal steps cost one move |
+| D34 | `PollingWorker` is composed by modules (not a base class) | Follows "prefer composition over inheritance" (CLAUDE.md §3) |

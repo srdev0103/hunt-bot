@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
@@ -22,6 +23,7 @@ public sealed class DashboardViewModelTests
     private readonly FakeGameStateProvider _gameState = new();
     private readonly FakeMonsterDetector _detector = new();
     private readonly FakeMonsterTracker _tracker = new();
+    private readonly FakeDecisionAdvisor _decision = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -33,6 +35,7 @@ public sealed class DashboardViewModelTests
             _gameState,
             _detector,
             _tracker,
+            _decision,
             dispatcher ?? new ImmediateUiDispatcher(),
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
 
@@ -101,6 +104,26 @@ public sealed class DashboardViewModelTests
 
         Assert.Equal("2 tracked · 1 game state · 2 visual", vm.MonstersText);
         Assert.Equal("Detection: NoWindow. minimized", vm.DetectionText);
+    }
+
+    [Fact]
+    public void CurrentTarget_ShowsTheAdvisoryDecision()
+    {
+        using var vm = Create();
+        var now = DateTimeOffset.UnixEpoch;
+        var orc = new TrackedMonster(3, 503, "Orc", new WorldPosition(1, 1), WorldVelocity.Zero, 0.5, true, TrackSources.GameState, now, now, 0, 1);
+
+        _decision.Publish(new DecisionSnapshot(1, now, new DecisionResult(
+            DecisionAction.Approach, orc, 4.25, TargetChange.Acquired, "Target out of attack range.",
+            [new CandidateEvaluation(3, "Orc", 4.25, 1.25, true, null), new CandidateEvaluation(4, "Imp", null, null, false, "on another map")],
+            DecisionMemory.Empty)));
+
+        Assert.Equal("Orc #3 · 4.3 tiles · Approach (advisory)", vm.CurrentTargetText);
+        Assert.Contains("Target out of attack range.", vm.DecisionDetailText, StringComparison.Ordinal);
+        Assert.Contains("#4 Imp: rejected (on another map)", vm.DecisionDetailText, StringComparison.Ordinal);
+
+        _decision.Publish(new DecisionSnapshot(2, now, new DecisionResult(DecisionAction.Rest, null, null, TargetChange.None, "HP low.", [], DecisionMemory.Empty)));
+        Assert.Equal("Rest (advisory)", vm.CurrentTargetText);
     }
 
     [Fact]
@@ -206,7 +229,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_windowTracker.HasSubscribers);
         Assert.True(_memoryInspector.HasSubscribers);
         Assert.True(_gameState.HasSubscribers);
-        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers);
+        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -217,7 +240,7 @@ public sealed class DashboardViewModelTests
         Assert.False(_windowTracker.HasSubscribers);
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
-        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers);
+        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers);
     }
 
     [Fact]

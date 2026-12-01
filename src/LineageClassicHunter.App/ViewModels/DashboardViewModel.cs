@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
@@ -35,6 +36,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IGameStateProvider _gameStateProvider;
     private readonly IMonsterDetector _detector;
     private readonly IMonsterTracker _tracker;
+    private readonly IDecisionAdvisor _decisionAdvisor;
     private readonly IUiDispatcher _dispatcher;
     private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
     private ApplicationState _applicationState;
@@ -44,6 +46,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private GameState _gameState;
     private DetectionSnapshot _detection;
     private TrackingSnapshot _tracking;
+    private DecisionSnapshot _decision;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -55,9 +58,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IGameStateProvider gameStateProvider,
         IMonsterDetector detector,
         IMonsterTracker tracker,
+        IDecisionAdvisor decisionAdvisor,
         IUiDispatcher dispatcher,
         IOptions<ApplicationSettings> settings)
     {
+        ArgumentNullException.ThrowIfNull(decisionAdvisor);
+        _decisionAdvisor = decisionAdvisor;
         ArgumentNullException.ThrowIfNull(applicationManager);
         ArgumentNullException.ThrowIfNull(activityFeed);
         ArgumentNullException.ThrowIfNull(processMonitor);
@@ -92,6 +98,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _gameStateProvider.Changed += OnGameStateChanged;
         _detector.Changed += OnDetectionChanged;
         _tracker.Changed += OnTrackingChanged;
+        _decisionAdvisor.Changed += OnDecisionChanged;
+        _decision = decisionAdvisor.Current;
         _detection = detector.Current;
         _tracking = tracker.Current;
 
@@ -201,7 +209,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     // ---- Phase 1: not yet backed by a service (see class remarks). ----
     public string HuntingStatusText => HuntingNotAvailableText;
 
-    public string CurrentTargetText => NotAvailableText;
+    /// <summary>Phase 6: the decision engine's recommended target and action (advisory until Phase 7).</summary>
+    public string CurrentTargetText => GameStatusFormatter.FormatDecision(_decision);
+
+    public string? DecisionDetailText => GameStatusFormatter.FormatDecisionDetail(_decision);
 
     public string KillCountText => NotAvailableText;
 
@@ -227,7 +238,16 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _gameStateProvider.Changed -= OnGameStateChanged;
         _detector.Changed -= OnDetectionChanged;
         _tracker.Changed -= OnTrackingChanged;
+        _decisionAdvisor.Changed -= OnDecisionChanged;
     }
+
+    private void OnDecisionChanged(object? sender, DecisionChangedEventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            _decision = e.Current;
+            OnPropertyChanged(nameof(CurrentTargetText));
+            OnPropertyChanged(nameof(DecisionDetailText));
+        });
 
     private void OnDetectionChanged(object? sender, DetectionChangedEventArgs e) =>
         _dispatcher.Post(() =>

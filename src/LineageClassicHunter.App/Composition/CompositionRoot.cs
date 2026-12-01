@@ -3,6 +3,8 @@ using LineageClassicHunter.App.ViewModels;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
 using LineageClassicHunter.Core.DependencyInjection;
+using LineageClassicHunter.Decision.Configuration;
+using LineageClassicHunter.Decision.DependencyInjection;
 using LineageClassicHunter.Detection.Configuration;
 using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.Configuration;
@@ -68,7 +70,10 @@ public static class CompositionRoot
         services.AddDetection(configuration);
         services.AddMonsterTracking(configuration);
 
-        // 7–10. Functional modules are registered here in later phases, one module per phase.
+        // 7. Decision Engine (Phase 6)
+        services.AddDecisionEngine(configuration);
+
+        // 8–10. Functional modules are registered here in later phases, one module per phase.
 
         // 11. UI
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -100,6 +105,7 @@ public static class CompositionRoot
             _ = provider.GetRequiredService<IOptions<GameStateSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<DetectionSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<TrackingSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<DecisionSettings>>().Value;
             return provider;
         }
         catch

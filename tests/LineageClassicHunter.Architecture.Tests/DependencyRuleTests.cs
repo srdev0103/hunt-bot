@@ -1,6 +1,7 @@
 using System.Reflection;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Core.Application;
+using LineageClassicHunter.Decision.DependencyInjection;
 using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.DependencyInjection;
 using LineageClassicHunter.Tracking.DependencyInjection;
@@ -28,13 +29,15 @@ public sealed class DependencyRuleTests
     private static readonly Assembly GameStateProvider = typeof(GameStateServiceCollectionExtensions).Assembly;
     private static readonly Assembly Detection = typeof(DetectionServiceCollectionExtensions).Assembly;
     private static readonly Assembly Tracking = typeof(TrackingServiceCollectionExtensions).Assembly;
+    private static readonly Assembly Decision = typeof(DecisionServiceCollectionExtensions).Assembly;
+    private static readonly Assembly Hosting = typeof(LineageClassicHunter.Infrastructure.Hosting.PollingWorker).Assembly;
     private static readonly Assembly App = typeof(global::LineageClassicHunter.App.App).Assembly;
 
     /// <summary>All non-UI solution assemblies.</summary>
-    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking];
+    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, Hosting, WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision];
 
     /// <summary>Functional module assemblies: each may depend on Abstractions only.</summary>
-    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking];
+    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision];
 
     [Fact]
     public void OnlyTheDetectionModuleReferencesOpenCv()
@@ -73,12 +76,22 @@ public sealed class DependencyRuleTests
     }
 
     [Fact]
-    public void Modules_ReferenceOnlyAbstractions_NeverEachOther()
+    public void Modules_ReferenceOnlyAbstractionsAndHosting_NeverEachOther()
     {
+        string[] allowed = [Abstractions.GetName().Name!, Hosting.GetName().Name!];
+
         foreach (var module in Modules)
         {
-            Assert.Equal([Abstractions.GetName().Name!], SolutionReferences(module));
+            var references = SolutionReferences(module).ToArray();
+            Assert.Contains(Abstractions.GetName().Name!, references);
+            Assert.All(references, r => Assert.Contains(r, allowed));
         }
+    }
+
+    [Fact]
+    public void Hosting_ReferencesNoSolutionAssembly()
+    {
+        Assert.Empty(SolutionReferences(Hosting));
     }
 
     [Fact]

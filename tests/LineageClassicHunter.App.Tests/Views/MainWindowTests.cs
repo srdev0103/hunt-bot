@@ -30,6 +30,7 @@ public sealed class MainWindowTests
                 new FakeGameStateProvider(),
                 new FakeMonsterDetector(),
                 new FakeMonsterTracker(),
+                new FakeDecisionAdvisor(),
                 new ImmediateUiDispatcher(),
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }));
 

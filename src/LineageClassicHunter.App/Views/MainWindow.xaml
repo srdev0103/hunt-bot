@@ -108,7 +108,8 @@
                 <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}" />
 
                 <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelText}" Text="Current target" />
-                <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}" />
+                <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}"
+                           ToolTip="{Binding DecisionDetailText}" />
 
                 <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource LabelText}" Text="Kills" />
                 <TextBlock Grid.Row="8" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding KillCountText}" />

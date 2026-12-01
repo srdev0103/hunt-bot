@@ -1,3 +1,4 @@
+using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
@@ -114,6 +115,45 @@ public static class GameStatusFormatter
                 + (detection.Detail is null ? string.Empty : Environment.NewLine + detection.Detail),
             _ => $"Detection: {detection.Status}. {detection.Detail}",
         };
+    }
+
+    /// <summary>Short recommendation for the "Current target" row (advisory until the Hunting Engine exists).</summary>
+    public static string FormatDecision(DecisionSnapshot decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        if (decision.Result is not { } result)
+        {
+            return DashboardViewModel.NotAvailableText;
+        }
+
+        if (result.Target is { } target)
+        {
+            var distance = result.TargetDistance is { } d ? d.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "?";
+            return $"{target.Name ?? "Monster"} #{target.TrackId}{Separator}{distance} tiles{Separator}{result.Action} (advisory)";
+        }
+
+        return $"{result.Action} (advisory)";
+    }
+
+    /// <summary>Reason plus the top candidates, for the tooltip.</summary>
+    public static string? FormatDecisionDetail(DecisionSnapshot decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Result is not { } result)
+        {
+            return null;
+        }
+
+        var lines = new List<string> { result.Reason };
+        lines.AddRange(result.Candidates
+            .OrderByDescending(c => c.IsEligible)
+            .ThenByDescending(c => c.Score)
+            .Take(8)
+            .Select(c => c.IsEligible
+                ? $"  #{c.TrackId} {c.Name}: score {c.Score:0.##}, {c.Distance:0.#} tiles"
+                : $"  #{c.TrackId} {c.Name}: rejected ({c.RejectionReason})"));
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string FormatRunningProcess(GameProcessInfo process)

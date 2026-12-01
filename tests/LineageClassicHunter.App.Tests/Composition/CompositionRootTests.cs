@@ -95,7 +95,7 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
-        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking"], modules);
+        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
         Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
         Assert.Equal(GameStateStatus.Unavailable, provider.GetRequiredService<IGameStateProvider>().Refresh().Status);
@@ -112,6 +112,11 @@ public sealed class CompositionRootTests : IDisposable
         Assert.Equal(GameStateStatus.Ready, state.Status);
         Assert.NotEmpty(state.Monsters);
         Assert.Equal(state.Monsters.Count, tracking.Monsters.Count); // Simulated monsters flow into tracking.
+
+        // ...and into the decision engine, which picks one of them.
+        var decision = provider.GetRequiredService<Abstractions.Decision.IDecisionAdvisor>().Evaluate().Result!;
+        Assert.Contains(decision.Action, new[] { Abstractions.Decision.DecisionAction.Approach, Abstractions.Decision.DecisionAction.Attack });
+        Assert.Contains(tracking.Monsters, m => m.TrackId == decision.Target!.TrackId);
     }
 
     [Fact]

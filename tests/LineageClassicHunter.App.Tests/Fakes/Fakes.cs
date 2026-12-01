@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
@@ -171,6 +172,24 @@ internal sealed class FakeMonsterTracker : IMonsterTracker
     }
 
     public TrackingSnapshot Update() => Current;
+}
+
+internal sealed class FakeDecisionAdvisor : IDecisionAdvisor
+{
+    public DecisionSnapshot Current { get; private set; } = DecisionSnapshot.Initial;
+
+    public event EventHandler<DecisionChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(DecisionSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new DecisionChangedEventArgs(previous, next));
+    }
+
+    public DecisionSnapshot Evaluate() => Current;
 }
 
 internal sealed class FakeActivityFeed(int capacity) : IActivityFeed

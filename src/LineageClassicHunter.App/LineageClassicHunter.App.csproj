@@ -23,6 +23,7 @@
     <ProjectReference Include="..\LineageClassicHunter.GameStateProvider\LineageClassicHunter.GameStateProvider.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Detection\LineageClassicHunter.Detection.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Tracking\LineageClassicHunter.Tracking.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.Decision\LineageClassicHunter.Decision.csproj" />
   </ItemGroup>
 
   <ItemGroup>
