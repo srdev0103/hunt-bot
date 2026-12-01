@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 7 (Hunting Engine) complete
+## Current status: Phase 8 (Automation Engine) complete
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -18,16 +18,27 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 5: OpenCV detection (capture, template matching, world projection)        | Done (needs templates in `Detection:Templates`)      |
 | Phase 5: monster tracking (memory + visual fusion, identity, velocity)          | Done                                                 |
 | Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done                                                |
-| Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done (issues commands; nothing executes them yet) |
-| Automation (keyboard/mouse), Start/Pause/Resume/Stop buttons                    | **Not implemented** (Phase 8)                        |
+| Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done                    |
+| Phase 8: automation (SendInput mouse/keyboard), Start/Pause/Resume/Stop          | Done                                                 |
+| Phase 9–10: dashboard completion (settings panel, theme), full integration tests | **Not implemented**                                  |
 
-The dashboard shows the hunting state, kills and runtime. The control buttons stay disabled until Phase 8, where the
-specification integrates them with the Automation Engine.
+### Hunting controls
+
+1. Configure the game (`WindowsIntegration:GameProcessNames`), memory fields/collections, and, if wanted, the heal and
+   rest keys (`Automation:Keys`).
+2. Press **Start**, then **click into the game window**. Input is only sent while the game window is in the foreground;
+   clicking any other window (including this dashboard) stops input at once. The **Automation** row shows what is happening.
+3. **Pause** halts input and keeps the hunt's state; **Resume** continues; **Stop** ends the session.
+
+Control scheme: monsters are attacked by left-clicking them; movement (approach, search patrol) is by left-clicking the
+ground. If the game runs as administrator, run this application as administrator too, or Windows will block the input
+(shown as "Input blocked").
 
 ### Decision rules
 
 The dashboard's **Current target** row shows what the rules recommend (e.g. `Goblin #2 · 7.2 tiles · Approach (advisory)`);
-hover over it for the reason and how every candidate scored or why it was rejected. Nothing is executed yet.
+hover over it for the reason and how every candidate scored or why it was rejected. While a hunt runs, the row shows the
+hunt's real target instead.
 Tune the rules under `Decision` in `appsettings.json`, for example:
 
 ```json
@@ -50,7 +61,7 @@ Crop monster sprites from screenshots into PNG files (e.g. `templates/orc.png`, 
 ```
 
 Use the monster's in-game name as the label so tracking can match detections with memory monsters. Calibrate
-`Detection:Projection` (tile size, player screen point) by comparing a detection with that monster's memory position.
+`ScreenProjection` (tile size, player screen point) by comparing a detection with that monster's memory position. The same projection aims Automation's clicks, so calibrate it before hunting.
 
 ### From memory fields to game state
 
@@ -111,7 +122,7 @@ dotnet run --project src/LineageClassicHunter.App
 | `Detection:Enabled` / `PollingIntervalMilliseconds` | `true` / `300`        | Visual detection on/off and interval                   |
 | `Detection:RequireForegroundWindow`              | `true`                   | Capture only while the game is in front                |
 | `Detection:Templates`                            | `[]`                     | `{ Label, Path, Threshold }` per monster sprite        |
-| `Detection:Projection`                           | Isometric 64×32          | Screen→world mapping (`Mode`, `TileWidth`, `TileHeight`, `PlayerScreenX/Y`, `FootRatio`) |
+| `ScreenProjection`                               | Isometric 64×32          | Shared screen↔world mapping for Detection and Automation (`Mode`, `TileWidth`, `TileHeight`, `PlayerScreenX/Y`, `FootRatio`) |
 | `Tracking:GateDistance` / `MaxMissedFrames`      | `2.0` / `3`              | Association distance / visual track lifetime           |
 | `Tracking:VelocitySmoothing`                     | `0.5`                    | Velocity smoothing factor (0–1]                        |
 | `Tracking:RequireLabelMatch` / `IncludeVisualOnlyTracks` | `true` / `true`  | Association rules                                      |
@@ -128,6 +139,16 @@ dotnet run --project src/LineageClassicHunter.App
 | `Hunting:GameUnavailableGraceSeconds`            | `5`                      | Tolerated game-state outage before Error               |
 | `Hunting:AutoRecover` / `ErrorRetryIntervalSeconds` / `MaxRecoveryAttempts` | `true` / `5` / `3` | Automatic recovery from Error |
 | `Hunting:PostKillRecoverySeconds`                | `1`                      | Recovery pause after a kill                            |
+| `Automation:Enabled`                             | `true`                   | When false, no input is ever sent                      |
+| `Automation:Keys:Heal` / `Keys:Rest`             | empty                    | Key names (`F5`, `Q`, `1`, `Space`, `NumPad1`, …); empty = skipped |
+| `Automation:AttackRepeatMilliseconds` / `MoveRepeatMilliseconds` / `HealRepeatMilliseconds` | `1000` / `600` / `3000` | Re-click / re-press intervals |
+| `Automation:MinInputIntervalMilliseconds`        | `120`                    | Minimum gap between inputs                             |
+| `Automation:ClickHoldMilliseconds` / `KeyHoldMilliseconds` | `40` / `40`    | How long buttons/keys are held                         |
+| `Automation:TargetClickOffsetY`                  | `20`                     | Click this many pixels above a monster's feet          |
+| `Automation:ClientMarginPixels`                  | `30`                     | Keep clicks this far inside the window edges           |
+| `Automation:ApproachStopShortTiles`              | `1`                      | Move-click this far short of the target                |
+| `Automation:SearchRadiusTiles` / `SearchWaypointToleranceTiles` / `SearchWaypointTimeoutSeconds` | `8` / `1.5` / `8` | Search patrol |
+| `Automation:FaultBackoffSeconds`                 | `2`                      | Wait after blocked input                               |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/LineageClassicHunter.Abstractions/LineageClassicHunter.Abstractions.csproj" />
     <Project Path="src/LineageClassicHunter.App/LineageClassicHunter.App.csproj" />
+    <Project Path="src/LineageClassicHunter.Automation/LineageClassicHunter.Automation.csproj" />
     <Project Path="src/LineageClassicHunter.Core/LineageClassicHunter.Core.csproj" />
     <Project Path="src/LineageClassicHunter.Decision/LineageClassicHunter.Decision.csproj" />
     <Project Path="src/LineageClassicHunter.Detection/LineageClassicHunter.Detection.csproj" />
@@ -16,6 +17,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/LineageClassicHunter.App.Tests/LineageClassicHunter.App.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Architecture.Tests/LineageClassicHunter.Architecture.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.Automation.Tests/LineageClassicHunter.Automation.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Core.Tests/LineageClassicHunter.Core.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Decision.Tests/LineageClassicHunter.Decision.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Detection.Tests/LineageClassicHunter.Detection.Tests.csproj" />

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Module 9 (Automation Engine): keyboard/mouse input via the documented SendInput API, execution of hunting
+    commands, cancellation, and the Start/Pause/Resume/Stop session controller.
+    References Abstractions and Infrastructure.Hosting only.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>LineageClassicHunter.Automation</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LineageClassicHunter.Abstractions\LineageClassicHunter.Abstractions.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.Infrastructure.Hosting\LineageClassicHunter.Infrastructure.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LineageClassicHunter.Automation.Tests" />
+  </ItemGroup>
+
+</Project>

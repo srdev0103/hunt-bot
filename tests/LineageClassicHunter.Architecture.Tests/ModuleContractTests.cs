@@ -65,6 +65,7 @@ public sealed class ModuleContractTests
         "IMonsterTracker", // Phase 5
         "ITargetSelector", // Phase 6
         "IHuntingEngine", // Phase 7
+        "IInputController", // Phase 8
     ];
 
     /// <summary>
@@ -90,6 +91,7 @@ public sealed class ModuleContractTests
                 typeof(TrackingServiceCollectionExtensions).Assembly,
                 typeof(DecisionServiceCollectionExtensions).Assembly,
                 typeof(HuntingServiceCollectionExtensions).Assembly,
+                typeof(LineageClassicHunter.Automation.DependencyInjection.AutomationServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

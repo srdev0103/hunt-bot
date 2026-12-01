@@ -1,34 +1,7 @@
+using LineageClassicHunter.Abstractions.Geometry;
 using Microsoft.Extensions.Options;
 
 namespace LineageClassicHunter.Detection.Configuration;
-
-/// <summary>How screen offsets map to world offsets.</summary>
-public enum ProjectionMode
-{
-    /// <summary>Diamond (isometric) tiles of <see cref="ProjectionSettings.TileWidth"/> x <see cref="ProjectionSettings.TileHeight"/> pixels.</summary>
-    Isometric = 0,
-
-    /// <summary>Axis-aligned: <see cref="ProjectionSettings.TileWidth"/> and <see cref="ProjectionSettings.TileHeight"/> pixels per world unit.</summary>
-    Linear,
-}
-
-/// <summary>Screen-to-world projection. Verify it by comparing a detection with a monster's memory position.</summary>
-public sealed class ProjectionSettings
-{
-    public ProjectionMode Mode { get; set; } = ProjectionMode.Isometric;
-
-    public double TileWidth { get; set; } = 64;
-
-    public double TileHeight { get; set; } = 32;
-
-    /// <summary>Player's screen position in client pixels; null means the client-area centre.</summary>
-    public double? PlayerScreenX { get; set; }
-
-    public double? PlayerScreenY { get; set; }
-
-    /// <summary>Where a monster "stands" inside its box, as a fraction of the height from the top (feet ≈ 0.9).</summary>
-    public double FootRatio { get; set; } = 0.9;
-}
 
 /// <summary>A monster template image.</summary>
 public sealed class DetectionTemplate
@@ -43,7 +16,10 @@ public sealed class DetectionTemplate
     public double Threshold { get; set; } = 0.85;
 }
 
-/// <summary>Settings bound from the <c>Detection</c> configuration section.</summary>
+/// <summary>
+/// Settings bound from the <c>Detection</c> configuration section. The screen ↔ world projection is shared with the
+/// Automation Engine and lives in the top-level <c>ScreenProjection</c> section (<see cref="ScreenProjection"/>).
+/// </summary>
 public sealed class DetectionSettings
 {
     public const string SectionName = "Detection";
@@ -64,8 +40,6 @@ public sealed class DetectionSettings
     public double OverlapThreshold { get; set; } = 0.3;
 
     public List<DetectionTemplate> Templates { get; set; } = [];
-
-    public ProjectionSettings Projection { get; set; } = new();
 
     public TimeSpan PollingInterval => TimeSpan.FromMilliseconds(PollingIntervalMilliseconds);
 }
@@ -115,22 +89,17 @@ public sealed class DetectionSettingsValidator : IValidateOptions<DetectionSetti
             }
         }
 
-        var projection = options.Projection;
-        if (!Enum.IsDefined(projection.Mode))
-        {
-            failures.Add($"{section}:Projection:Mode must be Isometric or Linear.");
-        }
-
-        if (projection.TileWidth <= 0 || projection.TileHeight <= 0)
-        {
-            failures.Add($"{section}:Projection: TileWidth and TileHeight must be positive.");
-        }
-
-        if (projection.FootRatio is < 0 or > 1)
-        {
-            failures.Add($"{section}:Projection:FootRatio must be between 0 and 1.");
-        }
-
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+}
+
+/// <summary>Validates the shared <see cref="ScreenProjection"/> settings.</summary>
+public sealed class ScreenProjectionValidator : IValidateOptions<ScreenProjection>
+{
+    public ValidateOptionsResult Validate(string? name, ScreenProjection options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var errors = options.Validate();
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 }

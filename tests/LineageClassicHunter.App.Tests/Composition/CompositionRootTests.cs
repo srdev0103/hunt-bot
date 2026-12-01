@@ -95,7 +95,7 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
-        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine"], modules);
+        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine", "Automation"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
         Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
         Assert.Equal(GameStateStatus.Unavailable, provider.GetRequiredService<IGameStateProvider>().Refresh().Status);

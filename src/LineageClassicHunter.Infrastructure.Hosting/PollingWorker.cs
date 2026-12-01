@@ -19,7 +19,7 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
     private static readonly TimeSpan SynchronousStopTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string _name;
-    private readonly Action _poll;
+    private readonly Func<CancellationToken, Task> _poll;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly Lock _sync = new();
@@ -32,16 +32,25 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
     /// <param name="timeProvider">Clock (injectable for tests).</param>
     /// <param name="logger">Logger of the owning component, so messages keep its source context.</param>
     public PollingWorker(string name, TimeSpan interval, Action poll, TimeProvider timeProvider, ILogger logger)
+        : this(name, interval, WrapSynchronous(poll), timeProvider, logger)
+    {
+    }
+
+    /// <summary>
+    /// Asynchronous variant: <paramref name="pollAsync"/> receives a token that is cancelled when the worker stops,
+    /// so long-running steps (such as input with hold delays) end promptly.
+    /// </summary>
+    public PollingWorker(string name, TimeSpan interval, Func<CancellationToken, Task> pollAsync, TimeProvider timeProvider, ILogger logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
-        ArgumentNullException.ThrowIfNull(poll);
+        ArgumentNullException.ThrowIfNull(pollAsync);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _name = name;
         Interval = interval;
-        _poll = poll;
+        _poll = pollAsync;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -142,7 +151,11 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
             {
                 try
                 {
-                    _poll();
+                    await _poll(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return; // Stopping.
                 }
                 catch (ObjectDisposedException)
                 {
@@ -159,6 +172,16 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
         {
             // Normal shutdown.
         }
+    }
+
+    private static Func<CancellationToken, Task> WrapSynchronous(Action poll)
+    {
+        ArgumentNullException.ThrowIfNull(poll);
+        return _ =>
+        {
+            poll();
+            return Task.CompletedTask;
+        };
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unexpected error while polling {Name}")]

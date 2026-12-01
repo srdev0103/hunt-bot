@@ -133,7 +133,7 @@ public sealed class ScreenToWorldProjectionTests
     [InlineData(320, 240, 0, 0)]
     public void Isometric(double footX, double footY, double expectedDx, double expectedDy)
     {
-        var position = ScreenToWorldProjection.Project(BoxWithFeetAt(footX, footY), Client, new WorldPosition(100, 200, 4), new ProjectionSettings());
+        var position = new ScreenProjection().BoxToWorld(BoxWithFeetAt(footX, footY), Client.Width, Client.Height, new WorldPosition(100, 200, 4));
 
         Assert.Equal(new WorldPosition(100 + expectedDx, 200 + expectedDy, 4), position);
     }
@@ -141,9 +141,9 @@ public sealed class ScreenToWorldProjectionTests
     [Fact]
     public void Linear_AndCustomAnchor()
     {
-        var settings = new ProjectionSettings { Mode = ProjectionMode.Linear, TileWidth = 10, TileHeight = 20, PlayerScreenX = 100, PlayerScreenY = 100 };
+        var projection = new ScreenProjection { Mode = ProjectionMode.Linear, TileWidth = 10, TileHeight = 20, PlayerScreenX = 100, PlayerScreenY = 100 };
 
-        var position = ScreenToWorldProjection.Project(BoxWithFeetAt(150, 140), Client, new WorldPosition(0, 0), settings);
+        var position = projection.BoxToWorld(BoxWithFeetAt(150, 140), Client.Width, Client.Height, new WorldPosition(0, 0));
 
         Assert.Equal(new WorldPosition(5, 2), position);
     }
@@ -151,6 +151,6 @@ public sealed class ScreenToWorldProjectionTests
     [Fact]
     public void UnknownPlayerPosition_GivesNoEstimate()
     {
-        Assert.Null(ScreenToWorldProjection.Project(BoxWithFeetAt(1, 1), Client, null, new ProjectionSettings()));
+        Assert.Null(new ScreenProjection().BoxToWorld(BoxWithFeetAt(1, 1), Client.Width, Client.Height, null));
     }
 }

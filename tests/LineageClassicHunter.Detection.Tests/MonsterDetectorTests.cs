@@ -2,6 +2,7 @@ using System.IO;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.Detection.Configuration;
 using LineageClassicHunter.Detection.DependencyInjection;
@@ -60,7 +61,7 @@ public sealed class MonsterDetectorTests : IDisposable
             ],
         };
         configure?.Invoke(settings);
-        return new MonsterDetector(_window, _gameState, _capture, Options.Create(settings), _time, NullLogger<MonsterDetector>.Instance, _templateDirectory);
+        return new MonsterDetector(_window, _gameState, _capture, Options.Create(settings), Options.Create(new ScreenProjection()), _time, NullLogger<MonsterDetector>.Instance, _templateDirectory);
     }
 
     [Fact]
@@ -198,7 +199,7 @@ public sealed class MonsterDetectorTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var blocking = new BlockingCapture { Frame = _capture.Frame };
         var settings = Options.Create(new DetectionSettings { Templates = [new DetectionTemplate { Label = "Orc", Path = "orc.png" }] });
-        using var detector = new MonsterDetector(_window, _gameState, blocking, settings, _time, NullLogger<MonsterDetector>.Instance, _templateDirectory);
+        using var detector = new MonsterDetector(_window, _gameState, blocking, settings, Options.Create(new ScreenProjection()), _time, NullLogger<MonsterDetector>.Instance, _templateDirectory);
 
         var pass = Task.Run(detector.Detect, token);
         await Task.Run(() => blocking.Entered.Wait(token), token).WaitAsync(TimeSpan.FromSeconds(10), token);
@@ -246,7 +247,6 @@ public sealed class MonsterDetectorTests : IDisposable
     [Theory]
     [InlineData("Detection:PollingIntervalMilliseconds", "1")]
     [InlineData("Detection:Templates:0:Label", "")]
-    [InlineData("Detection:Projection:TileWidth", "0")]
     [InlineData("Detection:OverlapThreshold", "2")]
     public void InvalidSettings_FailOnResolve(string key, string value)
     {
@@ -261,5 +261,16 @@ public sealed class MonsterDetectorTests : IDisposable
         using var provider = services.BuildServiceProvider();
 
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<DetectionSettings>>().Value);
+    }
+
+    [Theory]
+    [InlineData("ScreenProjection:TileWidth", "0")]
+    [InlineData("ScreenProjection:FootRatio", "2")]
+    public void InvalidSharedProjection_FailsOnResolve(string key, string value)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
+        using var provider = new ServiceCollection().AddLogging().AddDetection(configuration).BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ScreenProjection>>().Value);
     }
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.Detection.Capture;
 using LineageClassicHunter.Detection.Configuration;
@@ -22,6 +23,7 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
     private readonly IGameStateProvider _gameState;
     private readonly IScreenCapture _capture;
     private readonly DetectionSettings _settings;
+    private readonly ScreenProjection _projection;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<MonsterDetector> _logger;
     private readonly Lazy<TemplateLibrary> _templates;
@@ -37,9 +39,10 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
         IGameStateProvider gameState,
         IScreenCapture capture,
         IOptions<DetectionSettings> settings,
+        IOptions<ScreenProjection> projection,
         TimeProvider timeProvider,
         ILogger<MonsterDetector> logger)
-        : this(windowTracker, gameState, capture, settings, timeProvider, logger, AppContext.BaseDirectory)
+        : this(windowTracker, gameState, capture, settings, projection, timeProvider, logger, AppContext.BaseDirectory)
     {
     }
 
@@ -48,6 +51,7 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
         IGameStateProvider gameState,
         IScreenCapture capture,
         IOptions<DetectionSettings> settings,
+        IOptions<ScreenProjection> projection,
         TimeProvider timeProvider,
         ILogger<MonsterDetector> logger,
         string templateBaseDirectory)
@@ -56,6 +60,7 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
         ArgumentNullException.ThrowIfNull(gameState);
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -63,6 +68,7 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
         _gameState = gameState;
         _capture = capture;
         _settings = settings.Value;
+        _projection = projection.Value;
         _timeProvider = timeProvider;
         _logger = logger;
         _templates = new Lazy<TemplateLibrary>(() => LoadTemplates(templateBaseDirectory));
@@ -116,7 +122,7 @@ internal sealed partial class MonsterDetector : IMonsterDetector, IDisposable
                 m.Label,
                 m.Bounds,
                 Math.Round(m.Confidence, 4),
-                ScreenToWorldProjection.Project(m.Bounds, clientArea, player, _settings.Projection)))
+                _projection.BoxToWorld(m.Bounds, clientArea.Width, clientArea.Height, player)))
             .ToArray();
 
         var detail = player is null ? "Player position unknown: world positions are not estimated." : null;

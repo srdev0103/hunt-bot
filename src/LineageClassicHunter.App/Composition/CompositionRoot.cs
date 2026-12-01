@@ -1,4 +1,7 @@
+using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.App.Threading;
+using LineageClassicHunter.Automation.Configuration;
+using LineageClassicHunter.Automation.DependencyInjection;
 using LineageClassicHunter.App.ViewModels;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
@@ -78,7 +81,10 @@ public static class CompositionRoot
         // 8. Hunting Engine (Phase 7)
         services.AddHuntingEngine(configuration);
 
-        // 9–10. Functional modules are registered here in later phases, one module per phase.
+        // 9. Automation Engine (Phase 8)
+        services.AddAutomation(configuration);
+
+        // 10. Logging & Monitoring: foundation registered above (AddApplicationLogging).
 
         // 11. UI
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -112,6 +118,8 @@ public static class CompositionRoot
             _ = provider.GetRequiredService<IOptions<TrackingSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<DecisionSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<HuntingSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<AutomationSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<ScreenProjection>>().Value;
             return provider;
         }
         catch

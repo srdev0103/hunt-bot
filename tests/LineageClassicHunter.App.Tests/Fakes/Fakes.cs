@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
@@ -221,6 +222,43 @@ internal sealed class FakeHuntingEngine : IHuntingEngine
     public HuntingCommandResult Resume() => HuntingCommandResult.Rejected("fake");
 
     public Task<HuntingCommandResult> StopAsync(CancellationToken cancellationToken = default) => Task.FromResult(HuntingCommandResult.Rejected("fake"));
+}
+
+internal sealed class FakeSessionController : IHuntingSessionController
+{
+    public List<string> Calls { get; } = [];
+
+    public HuntingCommandResult NextResult { get; set; } = HuntingCommandResult.Ok("ok");
+
+    public HuntingCommandResult Start() => Record("Start");
+
+    public HuntingCommandResult Pause() => Record("Pause");
+
+    public HuntingCommandResult Resume() => Record("Resume");
+
+    public Task<HuntingCommandResult> StopAsync(CancellationToken cancellationToken = default) => Task.FromResult(Record("Stop"));
+
+    private HuntingCommandResult Record(string call)
+    {
+        Calls.Add(call);
+        return NextResult;
+    }
+}
+
+internal sealed class FakeAutomationEngine : IAutomationEngine
+{
+    public AutomationSnapshot Current { get; private set; } = AutomationSnapshot.Initial;
+
+    public event EventHandler<AutomationChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(AutomationSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new AutomationChangedEventArgs(previous, next));
+    }
 }
 
 /// <summary>Clock that only moves when told to, and never fires timers.</summary>

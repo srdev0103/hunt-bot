@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
@@ -18,13 +19,13 @@ namespace LineageClassicHunter.App.ViewModels;
 /// Main dashboard view model. Observes application services only (never internal engine implementations).
 /// </summary>
 /// <remarks>
-/// Every row is live. Start / Pause / Resume / Stop stay disabled until the Automation Engine (Phase 8), where the
-/// specification places their integration; until then a hunt is never started from the UI.
+/// Every row is live. Start / Pause / Resume / Stop go through <see cref="IHuntingSessionController"/>; each command is
+/// enabled only in the hunting states where it is valid.
 /// </remarks>
 public sealed class DashboardViewModel : ObservableObject, IDisposable
 {
     public const string NotAvailableText = "—";
-    public const string HuntingControlsUnavailableReason = "Hunting controls are integrated with the Automation Engine (Phase 8).";
+    public const string HuntingControlsHint = "After Start, click into the game window: input is only sent while the game window is in the foreground. Clicking any other window pauses input.";
 
     private static readonly TimeSpan RuntimeRefreshInterval = TimeSpan.FromSeconds(1);
 
@@ -38,6 +39,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IMonsterTracker _tracker;
     private readonly IDecisionAdvisor _decisionAdvisor;
     private readonly IHuntingEngine _hunting;
+    private readonly IHuntingSessionController _session;
+    private readonly IAutomationEngine _automation;
     private readonly IUiDispatcher _dispatcher;
     private readonly TimeProvider _timeProvider;
     private readonly ITimer _runtimeTimer;
@@ -51,6 +54,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private TrackingSnapshot _tracking;
     private DecisionSnapshot _decision;
     private HuntingSnapshot _huntingSnapshot;
+    private AutomationSnapshot _automationSnapshot;
+    private string? _controlMessage;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -64,10 +69,16 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IMonsterTracker tracker,
         IDecisionAdvisor decisionAdvisor,
         IHuntingEngine hunting,
+        IHuntingSessionController session,
+        IAutomationEngine automation,
         IUiDispatcher dispatcher,
         TimeProvider timeProvider,
         IOptions<ApplicationSettings> settings)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(automation);
+        _session = session;
+        _automation = automation;
         ArgumentNullException.ThrowIfNull(applicationManager);
         ArgumentNullException.ThrowIfNull(activityFeed);
         ArgumentNullException.ThrowIfNull(processMonitor);
@@ -97,6 +108,17 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         Title = settings.Value.Title;
         MaxActivityEntries = activityFeed.Capacity;
 
+        // Commands first: event handlers below refresh their CanExecute.
+        _huntingSnapshot = hunting.Current;
+        _automationSnapshot = automation.Current;
+        StartCommand = new RelayCommand(() => Report(_session.Start()), () => _huntingSnapshot.State is HuntingState.Idle or HuntingState.Stopped);
+        PauseCommand = new RelayCommand(() => Report(_session.Pause()), () => _huntingSnapshot.IsActive);
+        ResumeCommand = new RelayCommand(() => Report(_session.Resume()), () => _huntingSnapshot.State == HuntingState.Paused);
+        StopCommand = new AsyncRelayCommand(
+            async () => Report(await _session.StopAsync().ConfigureAwait(true)),
+            () => _huntingSnapshot.State is not (HuntingState.Idle or HuntingState.Stopped),
+            ex => ControlMessage = $"Stop failed: {ex.Message}");
+
         // Subscribe before taking the snapshots so no change is lost; activity entries that arrive in
         // between are recognised (by reference) and not added twice.
         _applicationManager.StateChanged += OnApplicationStateChanged;
@@ -109,6 +131,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _tracker.Changed += OnTrackingChanged;
         _decisionAdvisor.Changed += OnDecisionChanged;
         _hunting.Changed += OnHuntingChanged;
+        _automation.Changed += OnAutomationChanged;
 
         _applicationState = applicationManager.State;
         _gameProcess = processMonitor.Current;
@@ -244,9 +267,27 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ? NotAvailableText
         : GameStatusFormatter.FormatDuration(_huntingSnapshot.Statistics.ActiveTimeAt(_timeProvider.GetUtcNow()));
 
-    public bool AreHuntingControlsEnabled => false;
+    // ---- Phase 8: automation and controls ----
+    public string AutomationText => GameStatusFormatter.FormatAutomation(_automationSnapshot);
 
-    public string HuntingControlsToolTip => HuntingControlsUnavailableReason;
+    public string? AutomationDetailText => _automationSnapshot.Detail ?? _automationSnapshot.LastInput;
+
+    public RelayCommand StartCommand { get; }
+
+    public RelayCommand PauseCommand { get; }
+
+    public RelayCommand ResumeCommand { get; }
+
+    public AsyncRelayCommand StopCommand { get; }
+
+    /// <summary>Result of the last Start/Pause/Resume/Stop (e.g. why it was rejected).</summary>
+    public string? ControlMessage
+    {
+        get => _controlMessage;
+        private set => SetProperty(ref _controlMessage, value);
+    }
+
+    public string HuntingControlsToolTip => HuntingControlsHint;
 
     private bool IsHuntInProgress => _huntingSnapshot.IsActive || _huntingSnapshot.State == HuntingState.Paused;
 
@@ -269,7 +310,18 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _tracker.Changed -= OnTrackingChanged;
         _decisionAdvisor.Changed -= OnDecisionChanged;
         _hunting.Changed -= OnHuntingChanged;
+        _automation.Changed -= OnAutomationChanged;
     }
+
+    private void Report(HuntingCommandResult result) => ControlMessage = result.Message;
+
+    private void OnAutomationChanged(object? sender, AutomationChangedEventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            _automationSnapshot = e.Current;
+            OnPropertyChanged(nameof(AutomationText));
+            OnPropertyChanged(nameof(AutomationDetailText));
+        });
 
     private void OnRuntimeTick()
     {
@@ -290,6 +342,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(DecisionDetailText));
             OnPropertyChanged(nameof(KillCountText));
             OnPropertyChanged(nameof(RuntimeDurationText));
+            StartCommand.RaiseCanExecuteChanged();
+            PauseCommand.RaiseCanExecuteChanged();
+            ResumeCommand.RaiseCanExecuteChanged();
+            StopCommand.RaiseCanExecuteChanged();
         });
 
     private void OnDecisionChanged(object? sender, DecisionChangedEventArgs e) =>

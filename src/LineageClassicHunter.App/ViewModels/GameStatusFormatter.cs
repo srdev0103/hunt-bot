@@ -1,3 +1,4 @@
+using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
@@ -116,6 +117,19 @@ public static class GameStatusFormatter
                 + (detection.Detail is null ? string.Empty : Environment.NewLine + detection.Detail),
             _ => $"Detection: {detection.Status}. {detection.Detail}",
         };
+    }
+
+    public static string FormatAutomation(AutomationSnapshot automation)
+    {
+        ArgumentNullException.ThrowIfNull(automation);
+
+        return automation.Status switch
+        {
+            AutomationStatus.Executing when automation.LastInput is { } input => $"Executing{Separator}{input}",
+            AutomationStatus.WaitingForWindow => "Waiting for the game window",
+            AutomationStatus.Faulted => "Input blocked",
+            _ => automation.Status.ToString(),
+        } + (automation.InputsSent > 0 ? $"{Separator}{automation.InputsSent} input(s)" : string.Empty);
     }
 
     public static string FormatHunting(HuntingSnapshot hunting)

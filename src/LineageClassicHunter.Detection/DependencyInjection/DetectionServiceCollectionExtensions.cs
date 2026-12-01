@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Detection;
+using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Detection.Capture;
 using LineageClassicHunter.Detection.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,13 @@ public static class DetectionServiceCollectionExtensions
 
         services.AddOptions<DetectionSettings>().Bind(configuration.GetSection(DetectionSettings.SectionName));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<DetectionSettings>, DetectionSettingsValidator>());
+
+        // Shared with the Automation Engine; whichever module registers first binds and validates it.
+        if (!services.Any(d => d.ServiceType == typeof(IValidateOptions<ScreenProjection>)))
+        {
+            services.AddOptions<ScreenProjection>().Bind(configuration.GetSection(ScreenProjection.SectionName));
+            services.AddSingleton<IValidateOptions<ScreenProjection>, ScreenProjectionValidator>();
+        }
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IScreenCapture, GdiScreenCapture>();
         services.TryAddSingleton<IMonsterDetector, MonsterDetector>();

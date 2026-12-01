@@ -102,6 +102,38 @@ public sealed class PollingWorkerTests
     }
 
     [Fact]
+    public async Task AsyncPoll_IsAwaited_AndItsTokenIsCancelledOnStop()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedCancellation = false;
+        await using var worker = new PollingWorker(
+            "Async",
+            Fast,
+            async token =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    observedCancellation = true;
+                    throw;
+                }
+            },
+            TimeProvider.System,
+            NullLogger.Instance);
+
+        worker.Start();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(observedCancellation);
+        Assert.False(worker.IsRunning);
+    }
+
+    [Fact]
     public void InvalidArguments_AreRejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new PollingWorker("x", TimeSpan.Zero, () => { }, TimeProvider.System, NullLogger.Instance));

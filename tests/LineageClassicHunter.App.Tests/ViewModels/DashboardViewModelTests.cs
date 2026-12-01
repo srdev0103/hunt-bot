@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
@@ -27,6 +28,8 @@ public sealed class DashboardViewModelTests
     private readonly FakeDecisionAdvisor _decision = new();
     private readonly FakeHuntingEngine _hunting = new();
     private readonly FrozenTimeProvider _time = new();
+    private readonly FakeSessionController _session = new();
+    private readonly FakeAutomationEngine _automation = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -40,9 +43,68 @@ public sealed class DashboardViewModelTests
             _tracker,
             _decision,
             _hunting,
+            _session,
+            _automation,
             dispatcher ?? new ImmediateUiDispatcher(),
             _time,
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
+
+    [Theory]
+    [InlineData(HuntingState.Idle, true, false, false, false)]
+    [InlineData(HuntingState.Searching, false, true, false, true)]
+    [InlineData(HuntingState.Attacking, false, true, false, true)]
+    [InlineData(HuntingState.Paused, false, false, true, true)]
+    [InlineData(HuntingState.Error, false, false, false, true)]
+    [InlineData(HuntingState.Stopped, true, false, false, false)]
+    public void Controls_AreEnabledOnlyWhereValid(HuntingState state, bool start, bool pause, bool resume, bool stop)
+    {
+        using var vm = Create();
+
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 1, State = state });
+
+        Assert.Equal(start, vm.StartCommand.CanExecute(null));
+        Assert.Equal(pause, vm.PauseCommand.CanExecute(null));
+        Assert.Equal(resume, vm.ResumeCommand.CanExecute(null));
+        Assert.Equal(stop, vm.StopCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Controls_GoThroughTheSessionController_AndShowTheResult()
+    {
+        using var vm = Create();
+        var raised = 0;
+        vm.StartCommand.CanExecuteChanged += (_, _) => raised++;
+
+        _session.NextResult = HuntingCommandResult.Ok("Hunting started.");
+        vm.StartCommand.Execute(null);
+        Assert.Equal("Hunting started.", vm.ControlMessage);
+
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 1, State = HuntingState.Searching });
+        Assert.True(raised > 0); // Buttons refresh when the hunting state changes.
+
+        vm.PauseCommand.Execute(null);
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 2, State = HuntingState.Paused, ResumeState = HuntingState.Searching });
+        vm.ResumeCommand.Execute(null);
+        _session.NextResult = HuntingCommandResult.Rejected("Hunting is not running.");
+        await vm.StopCommand.ExecuteAsync();
+
+        Assert.Equal(["Start", "Pause", "Resume", "Stop"], _session.Calls);
+        Assert.Equal("Hunting is not running.", vm.ControlMessage);
+    }
+
+    [Fact]
+    public void AutomationRow_FollowsTheAutomationEngine()
+    {
+        using var vm = Create();
+        Assert.Equal("Idle", vm.AutomationText);
+
+        _automation.Publish(AutomationSnapshot.Initial with { Sequence = 1, Status = AutomationStatus.WaitingForWindow, Detail = "click the game" });
+        Assert.Equal("Waiting for the game window", vm.AutomationText);
+        Assert.Equal("click the game", vm.AutomationDetailText);
+
+        _automation.Publish(AutomationSnapshot.Initial with { Sequence = 2, Status = AutomationStatus.Executing, LastInput = "Attack click (1, 2)", InputsSent = 3 });
+        Assert.Equal("Executing · Attack click (1, 2) · 3 input(s)", vm.AutomationText);
+    }
 
     [Fact]
     public void Hunting_ShowsStateKillsRuntime_AndTheHuntTargetWhileRunning()
@@ -268,7 +330,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_windowTracker.HasSubscribers);
         Assert.True(_memoryInspector.HasSubscribers);
         Assert.True(_gameState.HasSubscribers);
-        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers && _hunting.HasSubscribers);
+        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers && _hunting.HasSubscribers && _automation.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -279,11 +341,11 @@ public sealed class DashboardViewModelTests
         Assert.False(_windowTracker.HasSubscribers);
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
-        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers || _hunting.HasSubscribers);
+        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers || _hunting.HasSubscribers || _automation.HasSubscribers);
     }
 
     [Fact]
-    public void BeforeAnyHunt_NoStatistics_AndControlsStayDisabledUntilPhase8()
+    public void BeforeAnyHunt_NoStatistics_OnlyStartIsAvailable()
     {
         using var vm = Create();
 
@@ -291,7 +353,8 @@ public sealed class DashboardViewModelTests
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.CurrentTargetText);
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.KillCountText);
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.RuntimeDurationText);
-        Assert.False(vm.AreHuntingControlsEnabled);
-        Assert.False(string.IsNullOrWhiteSpace(vm.HuntingControlsToolTip));
+        Assert.True(vm.StartCommand.CanExecute(null));
+        Assert.False(vm.StopCommand.CanExecute(null));
+        Assert.Contains("game window", vm.HuntingControlsToolTip, StringComparison.Ordinal);
     }
 }

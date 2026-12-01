@@ -25,6 +25,7 @@
     <ProjectReference Include="..\LineageClassicHunter.Tracking\LineageClassicHunter.Tracking.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Decision\LineageClassicHunter.Decision.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Hunting\LineageClassicHunter.Hunting.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.Automation\LineageClassicHunter.Automation.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -18,6 +18,7 @@ src/
   LineageClassicHunter.Tracking                Module 6: identity/position/velocity tracking, memory + visual fusion (Phase 5)
   LineageClassicHunter.Decision                Module 7: rule-based target selection and action determination (Phase 6)
   LineageClassicHunter.Hunting                 Module 8: hunting state machine, lifecycle, coordination, error recovery (Phase 7)
+  LineageClassicHunter.Automation              Module 9: SendInput keyboard/mouse, command execution, session controls (Phase 8)
   LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker (references no solution project)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
@@ -33,6 +34,7 @@ tests/
   LineageClassicHunter.Decision.Tests          Every rule, scoring, switching/stuck scenarios, full hunt sequence, advisor
   LineageClassicHunter.Infrastructure.Hosting.Tests  PollingWorker lifecycle, error isolation, idempotent stop
   LineageClassicHunter.Hunting.Tests           All 64 state pairs, lifecycle commands, coordination, kills, error recovery
+  LineageClassicHunter.Automation.Tests        Click geometry, raw SendInput events, cancellation/release, safety guards
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -68,7 +70,7 @@ tests/
 | 6 | Monster Tracking | `Tracking` | **Implemented** (`IMonsterTracker`) |
 | 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
 | 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
-| 9 | Automation Engine | `Automation` | Provisional interface: `IInputController` |
+| 9 | Automation Engine | `Automation` | **Implemented** (`IInputController`, `IAutomationEngine`, `IHuntingSessionController`) |
 | 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
 | 11 | UI Dashboard | (App project) | **Basic dashboard implemented** |
 
@@ -231,6 +233,41 @@ acts. Automatic attempts are limited by `MaxRecoveryAttempts` (reset by a succes
 
 **Statistics.** Kills, targets acquired, and active time (pauses and errors are excluded).
 
+## Automation Engine (Module 9)
+
+```
+IHuntingEngine ──CommandIssued──► AutomationEngine ──► IInputController (Win32 SendInput)
+      ▲                                │  reads: IWindowTracker (client area, live foreground check),
+      │                                │         IGameStateProvider (player), IMonsterTracker (target position),
+UI ──► IHuntingSessionController       │         ScreenProjection (world → screen)
+      (Start / Pause / Resume / Stop)  └─► AutomationSnapshot ──► dashboard "Automation" row
+```
+
+| Command | Input |
+|---|---|
+| Attack | Left-click the monster's body: its projected feet raised by `TargetClickOffsetY`; repeated every `AttackRepeatMilliseconds` using the latest tracked position |
+| Approach | Left-click the ground `ApproachStopShortTiles` before the monster (a move click); repeated every `MoveRepeatMilliseconds` |
+| Search | Left-click the corners of a patrol square (`SearchRadiusTiles`) around where searching began; the next corner when reached or timed out |
+| UseHealing | Press `Keys:Heal`, again every `HealRepeatMilliseconds` while requested |
+| Rest | Press `Keys:Rest` once |
+| Halt | Cancel input in progress; held buttons/keys are always released |
+
+**Safety guards (not configurable).** Input is sent only while the game window is the foreground window (checked live
+before each input) and not minimized. Clicking any other window, including the dashboard, stops input. Clicks
+beyond the client area are pulled back inside it along the direction from the player. Inputs are at least
+`MinInputIntervalMilliseconds` apart. A key that is not configured is skipped and reported, never guessed.
+
+**Input method.** Documented `SendInput` only: absolute mouse coordinates over the virtual desktop, keys by scan code.
+No hiding that input is synthetic, no drivers, no hardware emulation, no randomized timing. If Windows rejects input
+(typically an elevated game and a non-elevated app), the status becomes `Faulted` with an explanation and is retried
+after `FaultBackoffSeconds`.
+
+**Shared projection.** World ↔ screen mapping is `Abstractions.Geometry.ScreenProjection`, bound once from the top-level
+`ScreenProjection` section and used by both Detection (screen → world) and Automation (world → screen).
+
+**Lifecycle.** The Automation module has the highest order (900), so it starts last and shuts down first: input stops
+before anything else on exit.
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -306,4 +343,10 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D36 | "Recovery" = post-combat recovery; faults use "Error" | The spec's Attacking → Recovery → Searching cycle implies post-combat recovery |
 | D37 | Lifecycle commands return `HuntingCommandResult` instead of throwing | Invalid UI commands are normal user actions; they are rejected, logged, and change nothing |
 | D38 | The engine publishes `HuntingCommand`s but executes nothing | Execution and input belong to the Automation Engine (Phase 8) |
-| D39 | Dashboard Start/Pause/Resume/Stop stay disabled in Phase 7 | The spec places control integration in Phase 8 |
+| D39 | ~~Dashboard Start/Pause/Resume/Stop stay disabled in Phase 7~~. Enabled in Phase 8 via `IHuntingSessionController` | The spec places control integration in Phase 8 |
+| D40 | Control scheme (user decision): attack = click the monster, move = click the ground; heal/rest keys configurable | Matches how the game is played; keys differ per player setup |
+| D41 | Projection moved to `Abstractions.Geometry.ScreenProjection`; config `Detection:Projection` → top-level `ScreenProjection` | Detection and Automation must use the same mapping; one source of truth |
+| D42 | Input is sent only to the foreground, non-minimized game window, checked live | Safety: focusing any other window stops input immediately |
+| D43 | `PollingWorker` gained an async overload with a stop token | Input with hold delays must be awaitable and cancellable |
+| D44 | Keys are sent by scan code with SendInput | Games commonly read scan codes; still the documented API |
+| D45 | Disposables registered both directly and via factory must tolerate double `Dispose` | The DI container disposes factory-returned instances too (found by tests) |
