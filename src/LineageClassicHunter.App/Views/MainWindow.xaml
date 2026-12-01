@@ -4,11 +4,11 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:LineageClassicHunter.App.ViewModels"
-        xmlns:conv="clr-namespace:LineageClassicHunter.App.Converters"
+        xmlns:mon="clr-namespace:LineageClassicHunter.Abstractions.Monitoring;assembly=LineageClassicHunter.Abstractions"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:DashboardViewModel, IsDesignTimeCreatable=False}"
         Title="{Binding Title}"
-        Width="440" Height="690" MinWidth="400" MinHeight="560"
+        Width="460" Height="760" MinWidth="420" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResizeWithGrip"
         UseLayoutRounding="True"
@@ -16,29 +16,40 @@
         FontFamily="Segoe UI" FontSize="12">
 
     <Window.Resources>
-        <conv:ApplicationStateToBrushConverter x:Key="StateToBrush" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/LineageClassicHunter;component/Themes/Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <Style x:Key="LabelText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#FF6B6B6B" />
-            <Setter Property="Margin" Value="0,3,12,3" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style x:Key="ValueText" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,3" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        </Style>
-        <Style x:Key="SectionHeader" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#FF444444" />
-            <Setter Property="Margin" Value="0,0,0,6" />
-        </Style>
-        <Style x:Key="ControlButton" TargetType="Button">
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Padding" Value="0,6" />
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
-        </Style>
+            <Style x:Key="ThemeToggleButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                <!-- Moon: switch to dark. -->
+                <Setter Property="Content" Value="&#xE708;" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                        <!-- Sun: switch to light. -->
+                        <Setter Property="Content" Value="&#xE706;" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="ActivityLine" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+                <Setter Property="FontSize" Value="11" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static mon:ActivityLevel.Warning}">
+                        <Setter Property="Foreground" Value="{DynamicResource LogWarningBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static mon:ActivityLevel.Error}">
+                        <Setter Property="Foreground" Value="{DynamicResource LogErrorBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Level}" Value="{x:Static mon:ActivityLevel.Fatal}">
+                        <Setter Property="Foreground" Value="{DynamicResource LogErrorBrush}" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid Margin="14">
@@ -47,24 +58,31 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header: title + application status indicator -->
+        <!-- Header: title, application status, theme toggle, settings -->
         <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
-                        AutomationProperties.Name="Application status">
-                <Ellipse Width="10" Height="10" Margin="0,0,6,0"
-                         Fill="{Binding ApplicationState, Converter={StaticResource StateToBrush}}" />
-                <TextBlock Text="{Binding ApplicationStatusText}" VerticalAlignment="Center" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"
+                            AutomationProperties.Name="Application status" ToolTip="Application status">
+                    <Ellipse Style="{StaticResource StatusDot}" Tag="{Binding ApplicationTone}" Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding ApplicationStatusText}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Style="{StaticResource ThemeToggleButton}" Command="{Binding ToggleThemeCommand}"
+                        ToolTip="{Binding ThemeToggleToolTip}" AutomationProperties.Name="Toggle theme" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE713;" Command="{Binding OpenSettingsCommand}"
+                        ToolTip="Settings" AutomationProperties.Name="Settings" />
             </StackPanel>
         </DockPanel>
 
-        <!-- Status panel -->
-        <Border Grid.Row="1" BorderBrush="#FFDDDDDD" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,12">
+        <!-- Hunting: the primary information -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
@@ -74,7 +92,54 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Ellipse Grid.Row="0" Style="{StaticResource StatusDot}" Tag="{Binding HuntingTone}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource LabelText}" Text="Hunting" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}"
+                           ToolTip="{Binding HuntingReasonText}" AutomationProperties.Name="Hunting status" />
+
+                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource LabelText}" Text="Current target" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}"
+                           ToolTip="{Binding DecisionDetailText}" AutomationProperties.Name="Current target" />
+
+                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource LabelText}" Text="Kills" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding KillCountText}"
+                           AutomationProperties.Name="Kills" />
+
+                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource LabelText}" Text="Runtime" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding RuntimeDurationText}"
+                           AutomationProperties.Name="Runtime" />
+
+                <Ellipse Grid.Row="4" Style="{StaticResource StatusDot}" Tag="{Binding AutomationTone}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource LabelText}" Text="Automation" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding AutomationText}"
+                           ToolTip="{Binding AutomationDetailText}" AutomationProperties.Name="Automation" />
+            </Grid>
+        </Border>
+
+        <!-- Hunting controls: enabled per hunting state by their commands -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <UniformGrid Columns="4" Margin="0,0,-6,0">
+                <Button Content="Start" Style="{StaticResource ControlButton}" Command="{Binding StartCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
+                <Button Content="Pause" Style="{StaticResource ControlButton}" Command="{Binding PauseCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
+                <Button Content="Resume" Style="{StaticResource ControlButton}" Command="{Binding ResumeCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
+                <Button Content="Stop" Style="{StaticResource ControlButton}" Command="{Binding StopCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
+            </UniformGrid>
+            <TextBlock Text="{Binding ControlMessage}" Style="{StaticResource HintText}" FontSize="12" Margin="0,6,0,0"
+                       AutomationProperties.Name="Control message" />
+        </StackPanel>
+
+        <!-- Game connection: one indicator per stage of the pipeline -->
+        <Expander Grid.Row="3" Header="Game connection" IsExpanded="True" Margin="0,0,0,10"
+                  AutomationProperties.Name="Game connection">
+            <Grid Margin="4,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -82,75 +147,57 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelText}" Text="Application" />
-                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding ApplicationStatusText}" />
+                <Ellipse Grid.Row="0" Style="{StaticResource StatusDot}" Tag="{Binding GameProcessTone}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game process" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameProcessText}"
+                           ToolTip="{Binding GameProcess.Detail}" AutomationProperties.Name="Game process" />
 
-                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource LabelText}" Text="Game process" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding GameProcessText}"
-                           ToolTip="{Binding GameProcess.Detail}" ToolTipService.ShowOnDisabled="True" />
+                <Ellipse Grid.Row="1" Style="{StaticResource StatusDot}" Tag="{Binding GameWindowTone}" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game window" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameWindowText}"
+                           ToolTip="{Binding GameWindow.Window.Title}" AutomationProperties.Name="Game window" />
 
-                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource LabelText}" Text="Game window" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding GameWindowText}"
-                           ToolTip="{Binding GameWindow.Window.Title}" />
+                <Ellipse Grid.Row="2" Style="{StaticResource StatusDot}" Tag="{Binding MemoryTone}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource LabelText}" Text="Memory" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MemoryText}"
+                           ToolTip="{Binding Memory.Detail}" AutomationProperties.Name="Memory" />
 
-                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource LabelText}" Text="Memory" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding MemoryText}"
-                           ToolTip="{Binding Memory.Detail}" />
+                <Ellipse Grid.Row="3" Style="{StaticResource StatusDot}" Tag="{Binding GameStateTone}" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game state" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
+                           ToolTip="{Binding GameStateIssuesText}" AutomationProperties.Name="Game state" />
 
-                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource LabelText}" Text="Game state" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
-                           ToolTip="{Binding GameStateIssuesText}" />
-
-                <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource LabelText}" Text="Monsters" />
-                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
-                           ToolTip="{Binding DetectionText}" />
-
-                <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource LabelText}" Text="Hunting" />
-                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}"
-                           ToolTip="{Binding HuntingReasonText}" />
-
-                <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelText}" Text="Current target" />
-                <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}"
-                           ToolTip="{Binding DecisionDetailText}" />
-
-                <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource LabelText}" Text="Kills" />
-                <TextBlock Grid.Row="8" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding KillCountText}" />
-
-                <TextBlock Grid.Row="9" Grid.Column="0" Style="{StaticResource LabelText}" Text="Runtime" />
-                <TextBlock Grid.Row="9" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding RuntimeDurationText}" />
-
-                <TextBlock Grid.Row="10" Grid.Column="0" Style="{StaticResource LabelText}" Text="Automation" />
-                <TextBlock Grid.Row="10" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding AutomationText}"
-                           ToolTip="{Binding AutomationDetailText}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource LabelText}" Text="Monsters" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
+                           ToolTip="{Binding DetectionText}" AutomationProperties.Name="Monsters" />
             </Grid>
-        </Border>
+        </Expander>
 
-        <!-- Hunting controls: enabled per hunting state by their commands -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,12">
-            <UniformGrid Columns="4" Margin="0,0,-6,0">
-                <Button Content="Start" Style="{StaticResource ControlButton}" Command="{Binding StartCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
-                <Button Content="Pause" Style="{StaticResource ControlButton}" Command="{Binding PauseCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
-                <Button Content="Resume" Style="{StaticResource ControlButton}" Command="{Binding ResumeCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
-                <Button Content="Stop" Style="{StaticResource ControlButton}" Command="{Binding StopCommand}" ToolTip="{Binding HuntingControlsToolTip}" />
-            </UniformGrid>
-            <TextBlock Text="{Binding ControlMessage}" Foreground="#FF6B6B6B" Margin="0,6,0,0" TextWrapping="Wrap" />
-        </StackPanel>
-
-        <TextBlock Grid.Row="3" Style="{StaticResource SectionHeader}" Text="Recent activity" />
+        <DockPanel Grid.Row="4" Margin="0,0,0,6" LastChildFill="False">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource SectionHeader}" Text="Recent activity" Margin="0" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearActivityCommand}" Padding="10,2"
+                    ToolTip="Clear the list (log files are kept)" AutomationProperties.Name="Clear activity" />
+        </DockPanel>
 
         <!-- Activity log, newest first -->
-        <ListBox Grid.Row="4" ItemsSource="{Binding RecentActivity}"
-                 BorderBrush="#FFDDDDDD"
+        <ListBox Grid.Row="5" ItemsSource="{Binding RecentActivity}"
+                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  VirtualizingPanel.IsVirtualizing="True"
                  VirtualizingPanel.VirtualizationMode="Recycling"
                  AutomationProperties.Name="Recent activity">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="6,2" />
+                    <Setter Property="MinHeight" Value="0" />
+                </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock TextWrapping="Wrap" FontFamily="Consolas" FontSize="11">
-                        <Run Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}, Mode=OneWay}" Foreground="#FF888888" />
+                    <TextBlock Style="{StaticResource ActivityLine}">
+                        <Run Text="{Binding Timestamp, StringFormat={}{0:HH:mm:ss}, Mode=OneWay}" Foreground="{DynamicResource LogTimeBrush}" />
                         <Run Text="{Binding Level, Mode=OneWay}" FontWeight="SemiBold" />
-                        <Run Text="{Binding Source, Mode=OneWay}" Foreground="#FF5A6E8C" />
+                        <Run Text="{Binding Source, Mode=OneWay}" Foreground="{DynamicResource LogSourceBrush}" />
                         <Run Text="{Binding Message, Mode=OneWay}" />
                     </TextBlock>
                 </DataTemplate>

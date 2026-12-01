@@ -29,6 +29,7 @@ public static class WindowsIntegrationServiceCollectionExtensions
         services.TryAddSingleton<INativeWindowApi, NativeWindowApi>();
         services.TryAddSingleton<IProcessMonitor, ProcessMonitor>();
         services.TryAddSingleton<IWindowTracker, WindowTracker>();
+        services.TryAddSingleton<IWindowCandidateProvider, WindowCandidateProvider>();
 
         // Lifecycle participation (same instance resolved as the module and as IApplicationModule).
         services.TryAddSingleton<WindowsIntegrationModule>();

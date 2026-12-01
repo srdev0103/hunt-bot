@@ -1,6 +1,13 @@
 using System.Runtime.ExceptionServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
+using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Tests.Fakes;
+using LineageClassicHunter.App.Tests.Settings;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.ViewModels;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
@@ -34,6 +41,8 @@ public sealed class MainWindowTests
                 new FakeHuntingEngine(),
                 new FakeSessionController(),
                 new FakeAutomationEngine(),
+                new FakeThemeService(),
+                new FakeSettingsDialog(),
                 new ImmediateUiDispatcher(),
                 new FrozenTimeProvider(),
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }));
@@ -52,6 +61,85 @@ public sealed class MainWindowTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void StatusDots_TakeTheirColourFromTheActivePalette()
+    {
+        RunOnStaThread(() =>
+        {
+            var manager = new FakeApplicationManager();
+            manager.Transition(ApplicationState.Running);
+            using var vm = new DashboardViewModel(
+                manager, new FakeActivityFeed(10), new FakeProcessMonitor(), new FakeWindowTracker(), new FakeMemoryInspector(),
+                new FakeGameStateProvider(), new FakeMonsterDetector(), new FakeMonsterTracker(), new FakeDecisionAdvisor(),
+                new FakeHuntingEngine(), new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
+                new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
+                Options.Create(new ApplicationSettings { Title = "Palette" }));
+
+            var window = new MainWindow(vm);
+            var palette = new ResourceDictionary { Source = WpfThemeService.PaletteUri(dark: true) };
+            window.Resources.MergedDictionaries.Add(palette);
+            window.ShowActivated = false;
+            try
+            {
+                window.Show();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+                var dots = FindAll<Ellipse>(window).ToList();
+                var good = Assert.Single(dots, d => Equals(d.Tag, StatusTone.Good)); // Application: Running.
+                Assert.Equal(((SolidColorBrush)palette["StatusGoodBrush"]).Color, ((SolidColorBrush)good.Fill).Color);
+                Assert.All(dots.Where(d => Equals(d.Tag, StatusTone.Inactive)),
+                    d => Assert.Equal(((SolidColorBrush)palette["StatusInactiveBrush"]).Color, ((SolidColorBrush)d.Fill).Color));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void SettingsWindow_LoadsXaml_AndClosesAfterSaving()
+    {
+        using var folder = new SettingsTestFolder();
+        RunOnStaThread(() =>
+        {
+            var vm = new SettingsViewModel(new UserSettingsService(folder.Files), new FakeWindowCandidates(), new FakeThemeService());
+            var window = new SettingsWindow(vm);
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+            window.ShowActivated = false;
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+            Assert.Same(vm, window.DataContext);
+            Assert.Equal("Settings", window.Title);
+
+            vm.AttackRange = "2";
+            Assert.True(vm.Save());
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+            Assert.True(closed);
+        });
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var descendant in FindAll<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     private static void RunOnStaThread(Action action)

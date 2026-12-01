@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Threading;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.App.Composition;
+using LineageClassicHunter.App.Settings;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,9 +35,15 @@ public partial class App : System.Windows.Application
 
         try
         {
-            var configuration = CompositionRoot.BuildConfiguration(AppContext.BaseDirectory);
-            _services = CompositionRoot.BuildServiceProvider(CompositionRoot.ConfigureServices(new ServiceCollection(), configuration));
+            // appsettings.json plus the user's overrides saved by the Settings panel.
+            var settingsFiles = SettingsFileLocations.ForApplication();
+            var configuration = CompositionRoot.BuildConfiguration(settingsFiles);
+            _services = CompositionRoot.BuildServiceProvider(
+                CompositionRoot.ConfigureServices(new ServiceCollection(), configuration, settingsFiles: settingsFiles));
             _logger = _services.GetRequiredService<ILogger<App>>();
+
+            // Apply the theme before the first window is created.
+            _ = _services.GetRequiredService<IThemeService>();
             _applicationManager = _services.GetRequiredService<IApplicationManager>();
             _shutdownTimeout = _services.GetRequiredService<IOptions<ApplicationSettings>>().Value.ShutdownTimeout;
         }

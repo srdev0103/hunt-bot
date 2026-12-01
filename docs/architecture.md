@@ -35,7 +35,7 @@ tests/
   LineageClassicHunter.Infrastructure.Hosting.Tests  PollingWorker lifecycle, error isolation, idempotent stop
   LineageClassicHunter.Hunting.Tests           All 64 state pairs, lifecycle commands, coordination, kills, error recovery
   LineageClassicHunter.Automation.Tests        Click geometry, raw SendInput events, cancellation/release, safety guards
-  LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
+  LineageClassicHunter.App.Tests               View models, settings storage/validation, themes, composition, XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
 
@@ -63,7 +63,7 @@ tests/
 | # | Module | Contract namespace (Abstractions) | Status after Phase 3 |
 |---|--------|-----------------------------------|----------------------|
 | 1 | Core Application | `Application` | **Implemented** (`IApplicationManager`, `IApplicationModule`) |
-| 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`) |
+| 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`, `IWindowCandidateProvider`) |
 | 3 | Memory Inspection | `MemoryInspection` | **Implemented** (`IMemoryInspector`, `IProcessMemoryProvider`, `IMemoryDataReader`, `IMemoryScanner`); see [memory-inspection-guide.md](memory-inspection-guide.md) |
 | 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`) |
 | 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`) |
@@ -72,7 +72,7 @@ tests/
 | 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
 | 9 | Automation Engine | `Automation` | **Implemented** (`IInputController`, `IAutomationEngine`, `IHuntingSessionController`) |
 | 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
-| 11 | UI Dashboard | (App project) | **Basic dashboard implemented** |
+| 11 | UI Dashboard | (App project) | **Implemented** (dashboard, status indicators, controls, activity log, Settings panel, dark/light theme) |
 
 "Provisional" means the interface name, namespace and responsibility are reserved, but its members are
 intentionally not defined yet. Each is finalized in its own phase and reported as a contract change.
@@ -268,6 +268,38 @@ after `FaultBackoffSeconds`.
 **Lifecycle.** The Automation module has the highest order (900), so it starts last and shuts down first: input stops
 before anything else on exit.
 
+## UI Dashboard (Module 11)
+
+The App project is both the UI and the composition root. View models observe services only through `Abstractions`
+interfaces and marshal events with `IUiDispatcher`.
+
+```
+MainWindow ── DashboardViewModel ──► every module's snapshot + Changed event (read-only)
+   │                │                IHuntingSessionController (Start/Pause/Resume/Stop)
+   │                ├──► IThemeService (WpfThemeService)     ──► Application.ThemeMode + Themes/{Light,Dark}.xaml
+   │                └──► ISettingsDialog (WpfSettingsDialog) ──► SettingsWindow ── SettingsViewModel
+   │                                                                   ├──► ISettingsService (UserSettingsService)
+   │                                                                   └──► IWindowCandidateProvider (window picker)
+   └── Themes/Styles.xaml (shared styles; colours are DynamicResources from the active palette)
+```
+
+**Layout.** Header (title, application status, theme toggle, Settings) → Hunting card (state, target, kills, runtime,
+automation) → Start/Pause/Resume/Stop → "Game connection" (process, window, memory, game state, monsters; collapsible)
+→ activity log (level-coloured, Clear).
+
+**Status indicators.** `StatusTones` maps each snapshot to `Inactive`/`Good`/`Warning`/`Error`; the view maps tones to
+palette brushes (`StatusDot` style). The mapping is pure and unit-tested.
+
+**Theme.** System (follows Windows' app mode, live), Light or Dark. Standard controls and the title bar use WPF's
+built-in Fluent theme (`Application.ThemeMode`, experimental in .NET 10; suppressed in one place, D47); the app's own
+colours come from two palettes with identical keys (tested).
+
+**Settings.** Configuration is `appsettings.json` (shipped defaults) plus `%LOCALAPPDATA%\LineageClassicHunter\usersettings.json`
+(the user's overrides). The panel stores only values that differ from the defaults, validates the combined result with
+the same validators as startup (`CompositionRoot.ValidateSettings`) before writing, and writes atomically. Saved values
+apply at the next start (modules read settings once); the theme applies immediately. Structured settings (memory
+fields/collections, detection templates) remain in `appsettings.json`.
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -350,3 +382,9 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D43 | `PollingWorker` gained an async overload with a stop token | Input with hold delays must be awaitable and cancellable |
 | D44 | Keys are sent by scan code with SendInput | Games commonly read scan codes; still the documented API |
 | D45 | Disposables registered both directly and via factory must tolerate double `Dispose` | The DI container disposes factory-returned instances too (found by tests) |
+| D46 | User settings are a JSON override layer in `%LOCALAPPDATA%`, storing only values that differ from `appsettings.json` | Survives rebuilds/reinstalls; later edits of `appsettings.json` still apply to everything the user did not change |
+| D47 | Fluent `Application.ThemeMode` for standard controls despite WPF0001 (experimental) | Built into WPF; themes every control and the title bar in both modes; the suppression is confined to `WpfThemeService` |
+| D48 | Settings apply on restart (no live reconfiguration) | Modules bind `IOptions<T>` once; live reload would require `IOptionsMonitor` in every module, a cross-module change |
+| D49 | Settings panel validates with the startup validators (`CompositionRoot.ValidateSettings`) | One source of truth for validity; a saved file can never fail the next start |
+| D50 | Window selection via a new additive contract `IWindowCandidateProvider` (Windows Integration) | Window enumeration belongs to Module 2, not the UI; no existing interface changed |
+| D51 | Collection overrides cannot remove items defined in `appsettings.json` (reported as an error) | Configuration layers merge item by item; an override can change or add items only |

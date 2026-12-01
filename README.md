@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 8 (Automation Engine) complete
+## Current status: Phase 9 (UI Dashboard) complete
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -20,7 +20,29 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done                                                |
 | Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done                    |
 | Phase 8: automation (SendInput mouse/keyboard), Start/Pause/Resume/Stop          | Done                                                 |
-| Phase 9–10: dashboard completion (settings panel, theme), full integration tests | **Not implemented**                                  |
+| Phase 9: dashboard layout, status indicators, activity log, Settings panel, dark/light theme, window selection | Done |
+| Phase 10: full integration and lifecycle testing                                 | **Not implemented**                                  |
+
+### Dashboard
+
+- **Header:** application status, theme toggle (moon/sun), Settings (gear).
+- **Hunting card:** hunting state, current target, kills, runtime, automation. Coloured dots: green = working,
+  amber = needs attention or paused, red = failed or blocked, grey = off/idle.
+- **Game connection:** one dot per stage (process → window → memory → game state) so you can see where a problem is.
+- **Recent activity:** warnings in amber, errors in red; **Clear** empties the list (log files are kept).
+
+### Settings panel and theme
+
+Open **Settings** (gear) to pick the game window from a list of running applications (this fills in the process name),
+and to edit the common settings: data source, targeting and healing thresholds, keys, click timing and the screen
+projection. Values are checked with the same rules as at startup before they are saved; mistakes are listed in red.
+
+- Saved settings go to `%LOCALAPPDATA%\LineageClassicHunter\usersettings.json` and override `appsettings.json`.
+  Only values that differ from `appsettings.json` are stored; delete the file (or use **Reset to defaults** and Save)
+  to go back to the defaults.
+- Settings apply when the application is restarted. The theme applies at once.
+- Theme: **System** follows Windows' light/dark app mode; the toggle in the header switches between Light and Dark.
+- Memory fields and collections and detection templates are still edited in `appsettings.json`.
 
 ### Hunting controls
 
@@ -84,7 +106,8 @@ Set the game's executable name (with or without `.exe`) in `appsettings.json`:
 "WindowsIntegration": { "GameProcessNames": [ "<game executable name>" ] }
 ```
 
-Until a name is set, the dashboard shows **Game process: Not configured**.
+Until a name is set, the dashboard shows **Game process: Not configured**. Easier: open **Settings**, choose the game
+in **Select game window**, Save and restart.
 
 ## Requirements
 
@@ -101,7 +124,7 @@ dotnet run --project src/LineageClassicHunter.App
 
 ## Configuration
 
-`src/LineageClassicHunter.App/appsettings.json`:
+`src/LineageClassicHunter.App/appsettings.json` (values saved by the Settings panel override these):
 
 | Key                                                | Default                    | Meaning                                                  |
 | -------------------------------------------------- | -------------------------- | -------------------------------------------------------- |
@@ -149,6 +172,7 @@ dotnet run --project src/LineageClassicHunter.App
 | `Automation:ApproachStopShortTiles`              | `1`                      | Move-click this far short of the target                |
 | `Automation:SearchRadiusTiles` / `SearchWaypointToleranceTiles` / `SearchWaypointTimeoutSeconds` | `8` / `1.5` / `8` | Search patrol |
 | `Automation:FaultBackoffSeconds`                 | `2`                      | Wait after blocked input                               |
+| `Ui:Theme`                                       | `System`                 | `System`, `Light` or `Dark`                              |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

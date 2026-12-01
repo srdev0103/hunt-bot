@@ -5,7 +5,9 @@ using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Composition;
+using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Tests.Fakes;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.App.ViewModels;
 using Microsoft.Extensions.Configuration;
@@ -38,7 +40,9 @@ public sealed class CompositionRootTests : IDisposable
 
     private ServiceProvider BuildProvider(IConfiguration configuration)
     {
-        var services = CompositionRoot.ConfigureServices(new ServiceCollection(), configuration, _logDirectory);
+        // Settings files in a temporary folder so tests never touch the user's real settings.
+        var settingsFiles = new SettingsFileLocations(AppContext.BaseDirectory, Path.Combine(_logDirectory, "usersettings.json"));
+        var services = CompositionRoot.ConfigureServices(new ServiceCollection(), configuration, _logDirectory, settingsFiles);
         // WpfUiDispatcher requires a running WPF Application; replace it for headless tests.
         services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, ImmediateUiDispatcher>());
         return CompositionRoot.BuildServiceProvider(services);
@@ -166,6 +170,76 @@ public sealed class CompositionRootTests : IDisposable
     public void InvalidLoggingSettings_FailAtRegistration()
     {
         Assert.Throws<InvalidOperationException>(() => BuildProvider(InMemory(("ApplicationLogging:ActivityFeedCapacity", "-1"))));
+    }
+
+    [Fact]
+    public void Container_ResolvesThePhase9Services()
+    {
+        using var provider = BuildProvider(InMemory(("Ui:Theme", "Dark")));
+
+        Assert.Equal(AppTheme.Dark, provider.GetRequiredService<IThemeService>().Theme);
+        Assert.True(provider.GetRequiredService<IThemeService>().IsDark);
+        Assert.Equal(Path.Combine(_logDirectory, "usersettings.json"), provider.GetRequiredService<ISettingsService>().UserSettingsPath);
+        Assert.NotNull(provider.GetRequiredService<ISettingsDialog>());
+        Assert.NotNull(provider.GetRequiredService<IWindowCandidateProvider>());
+    }
+
+    [Fact]
+    public void InvalidTheme_FailsAtBuildTime()
+    {
+        Assert.Throws<InvalidOperationException>(() => BuildProvider(InMemory(("Ui:Theme", "Purple"))));
+    }
+
+    [Fact]
+    public void ValidateSettings_ShippedAppSettingsAreValid()
+    {
+        Assert.Empty(CompositionRoot.ValidateSettings(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory)));
+    }
+
+    [Fact]
+    public void ValidateSettings_ReportsEveryProblem_WithoutThrowing()
+    {
+        var errors = CompositionRoot.ValidateSettings(InMemory(
+            ("WindowsIntegration:PollingIntervalMilliseconds", "1"),
+            ("Decision:AttackRange", "far"),
+            ("Automation:Keys:Heal", "NotAKey"),
+            ("ApplicationLogging:ActivityFeedCapacity", "-1")));
+
+        Assert.Contains(errors, e => e.Contains("PollingIntervalMilliseconds", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("AttackRange", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("Keys:Heal", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("ActivityFeedCapacity", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateSettings_InvalidDataSource_IsReportedNotThrown()
+    {
+        var errors = CompositionRoot.ValidateSettings(InMemory(("GameState:DataSource", "Imaginary")));
+
+        Assert.Contains(errors, e => e.Contains("DataSource", StringComparison.Ordinal) || e.Contains("Imaginary", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildConfiguration_LayersUserSettingsOverTheDefaults()
+    {
+        var userFile = Path.Combine(_logDirectory, "layer", "usersettings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(userFile)!);
+        File.WriteAllText(userFile, """{ "Application": { "Title": "Mine" }, "Ui": { "Theme": "Light" } }""");
+
+        var configuration = CompositionRoot.BuildConfiguration(new SettingsFileLocations(AppContext.BaseDirectory, userFile));
+
+        Assert.Equal("Mine", configuration["Application:Title"]);
+        Assert.Equal("Light", configuration["Ui:Theme"]);
+        Assert.Equal("Live", configuration["GameState:DataSource"]); // Untouched defaults remain.
+    }
+
+    [Fact]
+    public void BuildConfiguration_MissingUserSettingsFile_IsFine()
+    {
+        var configuration = CompositionRoot.BuildConfiguration(
+            new SettingsFileLocations(AppContext.BaseDirectory, Path.Combine(_logDirectory, "absent", "usersettings.json")));
+
+        Assert.Equal("Lineage Classic Hunter", configuration["Application:Title"]);
     }
 
     [Fact]

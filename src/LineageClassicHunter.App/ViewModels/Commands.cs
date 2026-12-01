@@ -5,6 +5,12 @@ namespace LineageClassicHunter.App.ViewModels;
 /// <summary>Minimal synchronous <see cref="ICommand"/>.</summary>
 public sealed class RelayCommand(Action execute, Func<bool> canExecute) : ICommand
 {
+    /// <summary>A command that can always execute.</summary>
+    public RelayCommand(Action execute)
+        : this(execute, static () => true)
+    {
+    }
+
     public event EventHandler? CanExecuteChanged;
 
     public bool CanExecute(object? parameter) => canExecute();

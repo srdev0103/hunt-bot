@@ -24,6 +24,9 @@ internal interface INativeWindowApi
     /// <summary>Handles of all top-level windows owned by <paramref name="processId"/>, in Z-order.</summary>
     IReadOnlyList<nint> GetTopLevelWindows(int processId);
 
+    /// <summary>Handles of all top-level windows on the desktop, in Z-order.</summary>
+    IReadOnlyList<nint> GetAllTopLevelWindows();
+
     /// <summary>Window properties, or <c>null</c> if the handle is no longer a window.</summary>
     NativeWindowInfo? GetWindowInfo(nint handle);
 

@@ -9,9 +9,13 @@ internal sealed unsafe class NativeWindowApi : INativeWindowApi
     private const int MaxClassNameLength = 256;
     private const int StackTextLimit = 512;
 
-    public IReadOnlyList<nint> GetTopLevelWindows(int processId)
+    public IReadOnlyList<nint> GetTopLevelWindows(int processId) => Enumerate((uint)processId);
+
+    public IReadOnlyList<nint> GetAllTopLevelWindows() => Enumerate(null);
+
+    private static List<nint> Enumerate(uint? processId)
     {
-        var state = new EnumerationState((uint)processId);
+        var state = new EnumerationState(processId);
         var handle = GCHandle.Alloc(state);
         try
         {
@@ -61,7 +65,7 @@ internal sealed unsafe class NativeWindowApi : INativeWindowApi
     {
         var state = (EnumerationState)GCHandle.FromIntPtr(lParam).Target!;
         NativeMethods.GetWindowThreadProcessId(window, out var processId);
-        if (processId == state.ProcessId)
+        if (state.ProcessId is null || processId == state.ProcessId)
         {
             state.Windows.Add(window);
         }
@@ -95,9 +99,10 @@ internal sealed unsafe class NativeWindowApi : INativeWindowApi
         }
     }
 
-    private sealed class EnumerationState(uint processId)
+    /// <param name="processId">Only windows of this process; <c>null</c> for all windows.</param>
+    private sealed class EnumerationState(uint? processId)
     {
-        public uint ProcessId { get; } = processId;
+        public uint? ProcessId { get; } = processId;
 
         public List<nint> Windows { get; } = [];
     }

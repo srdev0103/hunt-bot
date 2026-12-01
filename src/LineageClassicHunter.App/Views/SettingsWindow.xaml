@@ -1,0 +1,285 @@
+<Window x:Class="LineageClassicHunter.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:LineageClassicHunter.App.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:SettingsViewModel, IsDesignTimeCreatable=False}"
+        Title="Settings"
+        Width="500" Height="680" MinWidth="440" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip"
+        UseLayoutRounding="True"
+        FontFamily="Segoe UI" FontSize="12">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/LineageClassicHunter;component/Themes/Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+                <Setter Property="Margin" Value="0,4,12,4" />
+            </Style>
+            <Style x:Key="Field" TargetType="FrameworkElement">
+                <Setter Property="Margin" Value="0,3" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="Margin" Value="0,3" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="Margin" Value="0,3" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+            </Style>
+            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="Margin" Value="0,3" />
+            </Style>
+            <Style x:Key="Section" TargetType="Border" BasedOn="{StaticResource Card}">
+                <Setter Property="Margin" Value="0,0,0,10" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+            <StackPanel>
+                <!-- General -->
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Appearance" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Theme" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+                                      AutomationProperties.Name="Theme" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Game -->
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Game" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Select game window" />
+                            <DockPanel Grid.Row="0" Grid.Column="1">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;"
+                                        Command="{Binding RefreshWindowsCommand}" ToolTip="Refresh the window list"
+                                        AutomationProperties.Name="Refresh windows" />
+                                <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding SelectedWindow}"
+                                          AutomationProperties.Name="Game window">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding ProcessName, Mode=OneWay}" FontWeight="SemiBold" />
+                                                <Run Text="·" />
+                                                <Run Text="{Binding Title, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </DockPanel>
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Process name(s)" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding GameProcessNames, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Executable name(s), with or without .exe, comma-separated. Picking a window above fills this in."
+                                     AutomationProperties.Name="Process names" />
+
+                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Window title contains" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding WindowTitleContains, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Optional: only windows whose title contains this text." />
+
+                            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Window class" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding WindowClassName, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Optional: exact Win32 window class name." />
+
+                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Data source" />
+                            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding DataSources}" SelectedItem="{Binding DataSource}"
+                                      ToolTip="Live reads the game; Simulation runs a built-in mock world (no game needed)." />
+
+                            <CheckBox Grid.Row="5" Grid.Column="1" Content="Memory inspection" IsChecked="{Binding MemoryInspectionEnabled}" />
+                            <CheckBox Grid.Row="6" Grid.Column="1" Content="Visual detection (OpenCV)" IsChecked="{Binding DetectionEnabled}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Targeting -->
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Targeting and survival" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Attack range (tiles)" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AttackRange, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Max target distance" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MaxTargetDistance, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Monsters farther away (tiles) are not picked as targets." />
+
+                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Leash distance" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LeashDistance, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="A current target is dropped beyond this distance (tiles)." />
+
+                            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Target priorities" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding TargetPriorities, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Name=priority pairs, comma-separated, e.g. Orc=2, Skeleton=1." />
+
+                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Only these monsters" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding AllowedTargets, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Comma-separated names. Empty means any monster." />
+
+                            <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="Never attack" />
+                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding IgnoredTargets, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Comma-separated names." />
+
+                            <TextBlock Grid.Row="6" Style="{StaticResource FieldLabel}" Text="Heal below HP ratio" />
+                            <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding HealHpRatio, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="0–1, e.g. 0.5 heals below 50 % HP." />
+
+                            <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="Rest below HP ratio" />
+                            <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding RestHpRatio, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="8" Style="{StaticResource FieldLabel}" Text="Rest below MP ratio" />
+                            <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding RestMpRatio, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Automation -->
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Automation" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <CheckBox Grid.Row="0" Grid.Column="1" Content="Send mouse and keyboard input" IsChecked="{Binding AutomationEnabled}"
+                                      ToolTip="When off, hunts run but no input is ever sent." />
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Heal key" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding HealKey, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Key name such as F5, Q, 1, Space or NumPad1. Empty: no healing key." />
+
+                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Rest key" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding RestKey, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Attack re-click (ms)" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding AttackRepeatMilliseconds, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Move re-click (ms)" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding MoveRepeatMilliseconds, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Projection -->
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Screen projection (click aiming)" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Mode" />
+                            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ProjectionModes}" SelectedItem="{Binding ProjectionMode}" />
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Tile width (px)" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TileWidth, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Tile height (px)" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TileHeight, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Player screen X (px)" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PlayerScreenX, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Where your character stands in the game's client area. Empty: the centre." />
+
+                            <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Player screen Y (px)" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding PlayerScreenY, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource HintText}" Margin="2,0,2,8"
+                           Text="Memory fields and collections, detection templates and other advanced settings are edited in appsettings.json (see the README)." />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Messages -->
+        <StackPanel Grid.Row="1" Margin="0,8,0,0">
+            <TextBlock Text="{Binding Errors}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Settings errors" />
+            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource HintText}" />
+            <TextBox Text="{Binding UserSettingsPath, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                     FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" Padding="0"
+                     ToolTip="Your saved settings. They override appsettings.json. Delete the file to return to the defaults."
+                     AutomationProperties.Name="Settings file" />
+        </StackPanel>
+
+        <!-- Buttons -->
+        <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Content="Reset to defaults" Command="{Binding ResetToDefaultsCommand}" Padding="12,5"
+                    ToolTip="Load the values from appsettings.json. Nothing changes until you save." />
+            <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" MinWidth="80" Margin="8,0,0,0" Padding="12,5" />
+            <Button DockPanel.Dock="Right" Content="Save" IsDefault="True" Command="{Binding SaveCommand}" MinWidth="80" Padding="12,5" />
+        </DockPanel>
+    </Grid>
+</Window>

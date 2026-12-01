@@ -1,4 +1,7 @@
+using System.IO;
 using LineageClassicHunter.Abstractions.Geometry;
+using LineageClassicHunter.App.Settings;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.Automation.Configuration;
 using LineageClassicHunter.Automation.DependencyInjection;
@@ -38,6 +41,22 @@ public static class CompositionRoot
 {
     public const string SettingsFileName = "appsettings.json";
 
+    /// <summary>Every validated settings type, resolved eagerly at startup and when the Settings panel saves.</summary>
+    private static readonly Func<IServiceProvider, object>[] SettingsResolvers =
+    [
+        sp => sp.GetRequiredService<IOptions<ApplicationSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<GameStateSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<DetectionSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<TrackingSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<DecisionSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<HuntingSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<AutomationSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<ScreenProjection>>().Value,
+        sp => sp.GetRequiredService<IOptions<UiSettings>>().Value,
+    ];
+
     /// <summary>Loads configuration from <see cref="SettingsFileName"/> in <paramref name="basePath"/>.</summary>
     public static IConfiguration BuildConfiguration(string basePath) =>
         new ConfigurationBuilder()
@@ -45,11 +64,27 @@ public static class CompositionRoot
             .AddJsonFile(SettingsFileName, optional: false, reloadOnChange: false)
             .Build();
 
+    /// <summary>Loads the shipped defaults, then the user's overrides (saved by the Settings panel) on top.</summary>
+    public static IConfiguration BuildConfiguration(SettingsFileLocations files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+
+        return new ConfigurationBuilder()
+            .AddJsonFile(Path.GetFullPath(files.DefaultsPath), optional: false, reloadOnChange: false)
+            .AddJsonFile(Path.GetFullPath(files.UserSettingsPath), optional: true, reloadOnChange: false)
+            .Build();
+    }
+
     /// <summary>Registers every application service.</summary>
+    /// <param name="services">Service collection.</param>
+    /// <param name="configuration">Effective configuration.</param>
+    /// <param name="logDirectoryOverride">Optional log directory (tests).</param>
+    /// <param name="settingsFiles">Settings file locations for the Settings panel; defaults to <see cref="SettingsFileLocations.ForApplication"/>.</param>
     public static IServiceCollection ConfigureServices(
         IServiceCollection services,
         IConfiguration configuration,
-        string? logDirectoryOverride = null)
+        string? logDirectoryOverride = null,
+        SettingsFileLocations? settingsFiles = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -59,6 +94,77 @@ public static class CompositionRoot
         // Infrastructure
         services.AddApplicationLogging(configuration, logDirectoryOverride);
 
+        AddModules(services, configuration);
+
+        // 10. Logging & Monitoring: foundation registered above (AddApplicationLogging).
+
+        // 11. UI
+        services.AddSingleton(settingsFiles ?? SettingsFileLocations.ForApplication());
+        services.AddSingleton<ISettingsService, UserSettingsService>();
+        services.AddSingleton<IThemeService, WpfThemeService>();
+        services.AddSingleton<ISettingsDialog, WpfSettingsDialog>();
+        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+        services.AddSingleton<DashboardViewModel>();
+        services.AddTransient<MainWindow>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Validates settings the way startup does, without creating any module: returns every error found
+    /// (empty when valid). Used by the Settings panel before it saves.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateSettings(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var errors = new List<string>();
+        try
+        {
+            LoggingSettings.Load(configuration);
+        }
+        catch (InvalidOperationException ex)
+        {
+            errors.Add(ex.Message);
+        }
+
+        // Logging is registered without providers: only option objects are resolved here.
+        var services = new ServiceCollection().AddLogging();
+        try
+        {
+            AddModules(services, configuration);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A module that reads a setting while registering (e.g. GameState:DataSource) could not bind it.
+            errors.Add(ex.Message);
+            return errors;
+        }
+
+        using var provider = services.BuildServiceProvider();
+        foreach (var resolve in SettingsResolvers)
+        {
+            try
+            {
+                _ = resolve(provider);
+            }
+            catch (OptionsValidationException ex)
+            {
+                errors.AddRange(ex.Failures);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Binding failures, e.g. text where a number is expected.
+                errors.Add(ex.Message);
+            }
+        }
+
+        return errors;
+    }
+
+    /// <summary>Modules 1–9 in the specification's integration order, plus the dashboard's own settings.</summary>
+    private static void AddModules(IServiceCollection services, IConfiguration configuration)
+    {
         // 1. Core Application
         services.AddCoreApplication(configuration);
 
@@ -84,14 +190,8 @@ public static class CompositionRoot
         // 9. Automation Engine (Phase 8)
         services.AddAutomation(configuration);
 
-        // 10. Logging & Monitoring: foundation registered above (AddApplicationLogging).
-
-        // 11. UI
-        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
-        services.AddSingleton<DashboardViewModel>();
-        services.AddTransient<MainWindow>();
-
-        return services;
+        // 11. UI Dashboard preferences
+        services.AddOptions<UiSettings>().Bind(configuration.GetSection(UiSettings.SectionName));
     }
 
     /// <summary>
@@ -110,16 +210,11 @@ public static class CompositionRoot
 
         try
         {
-            _ = provider.GetRequiredService<IOptions<ApplicationSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<GameStateSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<DetectionSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<TrackingSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<DecisionSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<HuntingSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<AutomationSettings>>().Value;
-            _ = provider.GetRequiredService<IOptions<ScreenProjection>>().Value;
+            foreach (var resolve in SettingsResolvers)
+            {
+                _ = resolve(provider);
+            }
+
             return provider;
         }
         catch

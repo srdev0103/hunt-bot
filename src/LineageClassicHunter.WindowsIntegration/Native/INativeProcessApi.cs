@@ -27,4 +27,10 @@ internal interface INativeProcessApi
     /// <see cref="NativeProcessDetails.Restricted"/> when the OS denies the query.
     /// </summary>
     NativeProcessDetails? QueryDetails(int processId);
+
+    /// <summary>
+    /// The process name (without extension), or <c>null</c> when the process no longer exists.
+    /// Uses the system process list, so it works without opening the process.
+    /// </summary>
+    string? GetProcessName(int processId);
 }

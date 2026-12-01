@@ -1,0 +1,21 @@
+<!--
+    Dark palette for the dashboard's own colours. Standard controls are themed by WPF's Fluent theme.
+    Light.xaml must define exactly the same keys (checked by ThemeResourceTests).
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FFA8ADB4" />
+    <SolidColorBrush x:Key="SectionHeaderBrush" Color="#FFE3E3E3" />
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#FF3C4043" />
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#0FFFFFFF" />
+
+    <SolidColorBrush x:Key="StatusGoodBrush" Color="#FF4CC27A" />
+    <SolidColorBrush x:Key="StatusWarningBrush" Color="#FFF2B43C" />
+    <SolidColorBrush x:Key="StatusErrorBrush" Color="#FFF26B6B" />
+    <SolidColorBrush x:Key="StatusInactiveBrush" Color="#FF7F868D" />
+
+    <SolidColorBrush x:Key="LogTimeBrush" Color="#FF8A9097" />
+    <SolidColorBrush x:Key="LogSourceBrush" Color="#FF8AB4F8" />
+    <SolidColorBrush x:Key="LogWarningBrush" Color="#FFF2B43C" />
+    <SolidColorBrush x:Key="LogErrorBrush" Color="#FFF28B82" />
+</ResourceDictionary>

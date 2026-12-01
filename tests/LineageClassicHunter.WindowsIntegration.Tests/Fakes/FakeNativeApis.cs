@@ -61,6 +61,14 @@ internal sealed class FakeNativeProcessApi : INativeProcessApi
         }
     }
 
+    public string? GetProcessName(int processId)
+    {
+        lock (_sync)
+        {
+            return _processes.FirstOrDefault(p => p.Entry.ProcessId == processId).Name;
+        }
+    }
+
     private void AddRaw(string name, int processId, NativeProcessDetails? details)
     {
         lock (_sync)
@@ -122,6 +130,16 @@ internal sealed class FakeNativeWindowApi : INativeWindowApi
         }
 
         return [.. _windows.Values.Where(w => w.ProcessId == processId).Select(w => w.Handle)];
+    }
+
+    public IReadOnlyList<nint> GetAllTopLevelWindows()
+    {
+        if (ThrowOnEnumerate is not null)
+        {
+            throw ThrowOnEnumerate;
+        }
+
+        return [.. _windows.Keys];
     }
 
     public NativeWindowInfo? GetWindowInfo(nint handle) => _windows.GetValueOrDefault(handle);

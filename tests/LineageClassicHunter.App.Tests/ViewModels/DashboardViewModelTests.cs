@@ -7,6 +7,7 @@ using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Tests.Fakes;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.App.ViewModels;
@@ -30,6 +31,8 @@ public sealed class DashboardViewModelTests
     private readonly FrozenTimeProvider _time = new();
     private readonly FakeSessionController _session = new();
     private readonly FakeAutomationEngine _automation = new();
+    private readonly FakeThemeService _theme = new();
+    private readonly FakeSettingsDialog _settingsDialog = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -45,6 +48,8 @@ public sealed class DashboardViewModelTests
             _hunting,
             _session,
             _automation,
+            _theme,
+            _settingsDialog,
             dispatcher ?? new ImmediateUiDispatcher(),
             _time,
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
@@ -331,9 +336,11 @@ public sealed class DashboardViewModelTests
         Assert.True(_memoryInspector.HasSubscribers);
         Assert.True(_gameState.HasSubscribers);
         Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers && _hunting.HasSubscribers && _automation.HasSubscribers);
+        Assert.True(_theme.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
+        Assert.False(_theme.HasSubscribers);
 
         Assert.False(_manager.HasSubscribers);
         Assert.False(_feed.HasSubscribers);
@@ -342,6 +349,86 @@ public sealed class DashboardViewModelTests
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
         Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers || _hunting.HasSubscribers || _automation.HasSubscribers);
+    }
+
+    [Fact]
+    public void StatusIndicators_FollowTheirServices()
+    {
+        using var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.All(
+            new[] { vm.ApplicationTone, vm.GameProcessTone, vm.GameWindowTone, vm.MemoryTone, vm.GameStateTone, vm.HuntingTone, vm.AutomationTone },
+            tone => Assert.Equal(StatusTone.Inactive, tone));
+
+        _manager.Transition(ApplicationState.Running);
+        _processMonitor.Publish(new GameProcessSnapshot(GameProcessStatus.NotConfigured, null, [], null));
+        _windowTracker.Publish(new GameWindowSnapshot(GameWindowStatus.Error, null, "boom"));
+        _memoryInspector.Publish(new MemoryInspectionSnapshot(MemoryInspectionStatus.AccessDenied, 1, ProcessBitness.Bit64, [], null));
+        _gameState.Publish(GameState.Initial with { Sequence = 1, Status = GameStateStatus.Ready });
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 1, State = HuntingState.Paused });
+        _automation.Publish(AutomationSnapshot.Initial with { Sequence = 1, Status = AutomationStatus.Executing });
+
+        Assert.Equal(StatusTone.Good, vm.ApplicationTone);
+        Assert.Equal(StatusTone.Warning, vm.GameProcessTone);
+        Assert.Equal(StatusTone.Error, vm.GameWindowTone);
+        Assert.Equal(StatusTone.Error, vm.MemoryTone);
+        Assert.Equal(StatusTone.Good, vm.GameStateTone);
+        Assert.Equal(StatusTone.Warning, vm.HuntingTone);
+        Assert.Equal(StatusTone.Good, vm.AutomationTone);
+        Assert.Superset(
+            new HashSet<string?>
+            {
+                nameof(vm.ApplicationTone), nameof(vm.GameProcessTone), nameof(vm.GameWindowTone), nameof(vm.MemoryTone),
+                nameof(vm.GameStateTone), nameof(vm.HuntingTone), nameof(vm.AutomationTone),
+            },
+            changed.ToHashSet());
+    }
+
+    [Fact]
+    public void ThemeToggle_SwitchesBetweenLightAndDark_AndRefreshesTheButton()
+    {
+        using var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.IsDarkTheme);
+        Assert.Equal("Switch to the dark theme", vm.ThemeToggleToolTip);
+
+        vm.ToggleThemeCommand.Execute(null);
+        Assert.True(vm.IsDarkTheme);
+        Assert.Equal("Switch to the light theme", vm.ThemeToggleToolTip);
+        Assert.Contains(nameof(vm.IsDarkTheme), changed);
+
+        vm.ToggleThemeCommand.Execute(null);
+        Assert.Equal([AppTheme.Dark, AppTheme.Light], _theme.Applied);
+    }
+
+    [Fact]
+    public void Settings_OpensTheDialog_AndExplainsThatARestartIsNeededAfterSaving()
+    {
+        using var vm = Create();
+
+        vm.OpenSettingsCommand.Execute(null); // Cancelled.
+        Assert.Null(vm.ControlMessage);
+
+        _settingsDialog.Result = true;
+        vm.OpenSettingsCommand.Execute(null);
+
+        Assert.Equal(2, _settingsDialog.Shown);
+        Assert.Equal(SettingsViewModel.RestartNotice, vm.ControlMessage);
+    }
+
+    [Fact]
+    public void ClearActivity_EmptiesTheList_AndNewEntriesStillArrive()
+    {
+        _feed.Seed("old");
+        using var vm = Create();
+
+        vm.ClearActivityCommand.Execute(null);
+        Assert.Empty(vm.RecentActivity);
+
+        _feed.Publish("new");
+        Assert.Equal(["new"], vm.RecentActivity.Select(e => e.Message));
     }
 
     [Fact]

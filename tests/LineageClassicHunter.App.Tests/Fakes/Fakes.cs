@@ -8,6 +8,8 @@ using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Settings;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
 
 namespace LineageClassicHunter.App.Tests.Fakes;
@@ -258,6 +260,74 @@ internal sealed class FakeAutomationEngine : IAutomationEngine
         var previous = Current;
         Current = next;
         Changed?.Invoke(this, new AutomationChangedEventArgs(previous, next));
+    }
+}
+
+internal sealed class FakeThemeService : IThemeService
+{
+    public AppTheme Theme { get; private set; } = AppTheme.Light;
+
+    public bool IsDark => Theme == AppTheme.Dark;
+
+    public List<AppTheme> Applied { get; } = [];
+
+    public event EventHandler? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void SetTheme(AppTheme theme)
+    {
+        Theme = theme;
+        Applied.Add(theme);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+
+internal sealed class FakeSettingsDialog : ISettingsDialog
+{
+    public bool Result { get; set; }
+
+    public int Shown { get; private set; }
+
+    public bool ShowDialog()
+    {
+        Shown++;
+        return Result;
+    }
+}
+
+internal sealed class FakeWindowCandidates : IWindowCandidateProvider
+{
+    public List<WindowCandidate> Candidates { get; } = [];
+
+    public IReadOnlyList<WindowCandidate> GetCandidates() => [.. Candidates];
+}
+
+/// <summary>Records <see cref="ISettingsService.SetValue"/> calls; optionally fails them.</summary>
+internal sealed class FakeSettingsService : ISettingsService
+{
+    public Dictionary<string, string> Values { get; } = [];
+
+    public Exception? ThrowOnSet { get; set; }
+
+    public string UserSettingsPath => "fake.json";
+
+    public Microsoft.Extensions.Configuration.IConfiguration LoadDefaults() => throw new NotSupportedException();
+
+    public Microsoft.Extensions.Configuration.IConfiguration LoadEffective() => throw new NotSupportedException();
+
+    public IReadOnlyList<string> Save(
+        IReadOnlyDictionary<string, string?> scalars,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> collections) => throw new NotSupportedException();
+
+    public void SetValue(string key, string value)
+    {
+        if (ThrowOnSet is not null)
+        {
+            throw ThrowOnSet;
+        }
+
+        Values[key] = value;
     }
 }
 

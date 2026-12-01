@@ -67,6 +67,19 @@ internal sealed class NativeProcessApi : INativeProcessApi
         return new NativeProcessDetails(startTime, QueryImagePath(handle), QueryBitness(handle), false, null);
     }
 
+    public string? GetProcessName(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return process.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null; // Exited (or never existed).
+        }
+    }
+
     private static unsafe string? QueryImagePath(SafeProcessHandle handle)
     {
         var buffer = new char[MaxPathLength];

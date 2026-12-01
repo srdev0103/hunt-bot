@@ -9,6 +9,8 @@ using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Settings;
+using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.Core.Configuration;
 using Microsoft.Extensions.Options;
@@ -19,8 +21,9 @@ namespace LineageClassicHunter.App.ViewModels;
 /// Main dashboard view model. Observes application services only (never internal engine implementations).
 /// </summary>
 /// <remarks>
-/// Every row is live. Start / Pause / Resume / Stop go through <see cref="IHuntingSessionController"/>; each command is
-/// enabled only in the hunting states where it is valid.
+/// Every row is live and has a <see cref="StatusTone"/> for its indicator. Start / Pause / Resume / Stop go through
+/// <see cref="IHuntingSessionController"/>; each command is enabled only in the hunting states where it is valid.
+/// Settings and the theme go through <see cref="ISettingsDialog"/> and <see cref="IThemeService"/>.
 /// </remarks>
 public sealed class DashboardViewModel : ObservableObject, IDisposable
 {
@@ -41,6 +44,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IHuntingEngine _hunting;
     private readonly IHuntingSessionController _session;
     private readonly IAutomationEngine _automation;
+    private readonly IThemeService _theme;
+    private readonly ISettingsDialog _settingsDialog;
     private readonly IUiDispatcher _dispatcher;
     private readonly TimeProvider _timeProvider;
     private readonly ITimer _runtimeTimer;
@@ -71,14 +76,20 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IHuntingEngine hunting,
         IHuntingSessionController session,
         IAutomationEngine automation,
+        IThemeService theme,
+        ISettingsDialog settingsDialog,
         IUiDispatcher dispatcher,
         TimeProvider timeProvider,
         IOptions<ApplicationSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(automation);
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(settingsDialog);
         _session = session;
         _automation = automation;
+        _theme = theme;
+        _settingsDialog = settingsDialog;
         ArgumentNullException.ThrowIfNull(applicationManager);
         ArgumentNullException.ThrowIfNull(activityFeed);
         ArgumentNullException.ThrowIfNull(processMonitor);
@@ -118,6 +129,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             async () => Report(await _session.StopAsync().ConfigureAwait(true)),
             () => _huntingSnapshot.State is not (HuntingState.Idle or HuntingState.Stopped),
             ex => ControlMessage = $"Stop failed: {ex.Message}");
+        OpenSettingsCommand = new RelayCommand(OpenSettings);
+        ToggleThemeCommand = new RelayCommand(() => _theme.SetTheme(_theme.IsDark ? AppTheme.Light : AppTheme.Dark));
+        ClearActivityCommand = new RelayCommand(RecentActivity.Clear);
+        _theme.Changed += OnThemeChanged;
 
         // Subscribe before taking the snapshots so no change is lost; activity entries that arrive in
         // between are recognised (by reference) and not added twice.
@@ -167,11 +182,25 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _applicationState, value))
             {
                 OnPropertyChanged(nameof(ApplicationStatusText));
+                OnPropertyChanged(nameof(ApplicationTone));
             }
         }
     }
 
     public string ApplicationStatusText => ApplicationState.ToString();
+
+    public StatusTone ApplicationTone => StatusTones.Of(ApplicationState);
+
+    // ---- Phase 9: dashboard chrome (settings, theme, activity log) ----
+    public RelayCommand OpenSettingsCommand { get; }
+
+    public RelayCommand ToggleThemeCommand { get; }
+
+    public RelayCommand ClearActivityCommand { get; }
+
+    public bool IsDarkTheme => _theme.IsDark;
+
+    public string ThemeToggleToolTip => _theme.IsDark ? "Switch to the light theme" : "Switch to the dark theme";
 
     // ---- Phase 2: Windows Integration ----
     public GameProcessSnapshot GameProcess
@@ -182,11 +211,14 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _gameProcess, value))
             {
                 OnPropertyChanged(nameof(GameProcessText));
+                OnPropertyChanged(nameof(GameProcessTone));
             }
         }
     }
 
     public string GameProcessText => GameStatusFormatter.FormatProcess(GameProcess);
+
+    public StatusTone GameProcessTone => StatusTones.Of(GameProcess);
 
     public GameWindowSnapshot GameWindow
     {
@@ -196,11 +228,14 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _gameWindow, value))
             {
                 OnPropertyChanged(nameof(GameWindowText));
+                OnPropertyChanged(nameof(GameWindowTone));
             }
         }
     }
 
     public string GameWindowText => GameStatusFormatter.FormatWindow(GameWindow);
+
+    public StatusTone GameWindowTone => StatusTones.Of(GameWindow);
 
     // ---- Phase 3: Memory Inspection ----
     public MemoryInspectionSnapshot Memory
@@ -211,11 +246,14 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _memory, value))
             {
                 OnPropertyChanged(nameof(MemoryText));
+                OnPropertyChanged(nameof(MemoryTone));
             }
         }
     }
 
     public string MemoryText => GameStatusFormatter.FormatMemory(Memory);
+
+    public StatusTone MemoryTone => StatusTones.Of(Memory);
 
     // ---- Phase 4: centralized game state ----
     public GameState GameState
@@ -227,11 +265,14 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(GameStateText));
                 OnPropertyChanged(nameof(GameStateIssuesText));
+                OnPropertyChanged(nameof(GameStateTone));
             }
         }
     }
 
     public string GameStateText => GameStatusFormatter.FormatGameState(GameState);
+
+    public StatusTone GameStateTone => StatusTones.Of(GameState);
 
     /// <summary>Validation issues, one per line (shown as a tooltip).</summary>
     public string? GameStateIssuesText => GameState.Issues.Count == 0
@@ -249,6 +290,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public string HuntingStatusText => GameStatusFormatter.FormatHunting(_huntingSnapshot);
 
     public string HuntingReasonText => _huntingSnapshot.Reason;
+
+    public StatusTone HuntingTone => StatusTones.Of(_huntingSnapshot);
 
     /// <summary>The hunting engine's target while a hunt runs; otherwise the decision advisor's recommendation.</summary>
     public string CurrentTargetText => IsHuntInProgress
@@ -271,6 +314,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public string AutomationText => GameStatusFormatter.FormatAutomation(_automationSnapshot);
 
     public string? AutomationDetailText => _automationSnapshot.Detail ?? _automationSnapshot.LastInput;
+
+    public StatusTone AutomationTone => StatusTones.Of(_automationSnapshot);
 
     public RelayCommand StartCommand { get; }
 
@@ -311,6 +356,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _decisionAdvisor.Changed -= OnDecisionChanged;
         _hunting.Changed -= OnHuntingChanged;
         _automation.Changed -= OnAutomationChanged;
+        _theme.Changed -= OnThemeChanged;
     }
 
     private void Report(HuntingCommandResult result) => ControlMessage = result.Message;
@@ -321,7 +367,23 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             _automationSnapshot = e.Current;
             OnPropertyChanged(nameof(AutomationText));
             OnPropertyChanged(nameof(AutomationDetailText));
+            OnPropertyChanged(nameof(AutomationTone));
         });
+
+    private void OnThemeChanged(object? sender, EventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            OnPropertyChanged(nameof(IsDarkTheme));
+            OnPropertyChanged(nameof(ThemeToggleToolTip));
+        });
+
+    private void OpenSettings()
+    {
+        if (_settingsDialog.ShowDialog())
+        {
+            ControlMessage = SettingsViewModel.RestartNotice;
+        }
+    }
 
     private void OnRuntimeTick()
     {
@@ -338,6 +400,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(Hunting));
             OnPropertyChanged(nameof(HuntingStatusText));
             OnPropertyChanged(nameof(HuntingReasonText));
+            OnPropertyChanged(nameof(HuntingTone));
             OnPropertyChanged(nameof(CurrentTargetText));
             OnPropertyChanged(nameof(DecisionDetailText));
             OnPropertyChanged(nameof(KillCountText));

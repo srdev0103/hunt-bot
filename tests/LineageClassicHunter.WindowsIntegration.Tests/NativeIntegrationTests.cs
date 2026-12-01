@@ -128,6 +128,50 @@ public sealed class NativeIntegrationTests
         });
     }
 
+    [Fact]
+    public void ProcessApi_GetProcessName_ReturnsNameOrNullAfterExit()
+    {
+        using var current = Process.GetCurrentProcess();
+        using var exited = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0") { CreateNoWindow = true, UseShellExecute = false })!;
+        exited.WaitForExit();
+
+        var api = new NativeProcessApi();
+
+        Assert.Equal(current.ProcessName, api.GetProcessName(current.Id));
+        Assert.Null(api.GetProcessName(exited.Id));
+    }
+
+    [Fact]
+    public void WindowCandidateProvider_ListsARealWindow_ButNotItsOwnProcessByDefault()
+    {
+        RunOnStaThread(() =>
+        {
+            var title = "LCH-Candidate-" + Guid.NewGuid().ToString("N");
+            var window = new Window { Title = title, Width = 200, Height = 120, ShowActivated = false };
+            window.Show();
+            try
+            {
+                using var current = Process.GetCurrentProcess();
+                var api = new NativeWindowApi();
+                Assert.Contains(new WindowInteropHelper(window).Handle, api.GetAllTopLevelWindows());
+
+                // Pretend to be another process so this test's own window is eligible.
+                var asOther = new WindowCandidateProvider(api, new NativeProcessApi(), NullLogger<WindowCandidateProvider>.Instance, ownProcessId: -1);
+                var candidate = Assert.Single(asOther.GetCandidates(), c => c.Title == title);
+                Assert.Equal(Environment.ProcessId, candidate.ProcessId);
+                Assert.Equal(current.ProcessName, candidate.ProcessName);
+                Assert.StartsWith("HwndWrapper", candidate.ClassName, StringComparison.Ordinal);
+
+                var asSelf = new WindowCandidateProvider(api, new NativeProcessApi(), NullLogger<WindowCandidateProvider>.Instance);
+                Assert.DoesNotContain(asSelf.GetCandidates(), c => c.ProcessId == Environment.ProcessId);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void RunOnStaThread(Action action)
     {
         ExceptionDispatchInfo? failure = null;
