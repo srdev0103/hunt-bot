@@ -1,0 +1,168 @@
+using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Tests.Fakes;
+using LineageClassicHunter.App.Threading;
+using LineageClassicHunter.App.ViewModels;
+using LineageClassicHunter.Core.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace LineageClassicHunter.App.Tests.ViewModels;
+
+public sealed class DashboardViewModelTests
+{
+    private readonly FakeApplicationManager _manager = new();
+    private readonly FakeActivityFeed _feed = new(capacity: 3);
+    private readonly FakeProcessMonitor _processMonitor = new();
+    private readonly FakeWindowTracker _windowTracker = new();
+
+    private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
+        new(
+            _manager,
+            _feed,
+            _processMonitor,
+            _windowTracker,
+            dispatcher ?? new ImmediateUiDispatcher(),
+            Options.Create(new ApplicationSettings { Title = "Test Title" }));
+
+    [Fact]
+    public void GameStatus_InitiallyChecking_ThenFollowsWindowsIntegration()
+    {
+        using var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.GameProcessText);
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.GameWindowText);
+
+        _processMonitor.Publish(new GameProcessSnapshot(GameProcessStatus.NotRunning, null, [], null));
+        _windowTracker.Publish(new GameWindowSnapshot(GameWindowStatus.NoProcess, null, null));
+
+        Assert.Equal("Not running", vm.GameProcessText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.GameWindowText);
+        Assert.Contains(nameof(DashboardViewModel.GameProcessText), changed);
+        Assert.Contains(nameof(DashboardViewModel.GameWindowText), changed);
+    }
+
+    [Fact]
+    public void GameStatusChanges_AreMarshalledThroughDispatcher()
+    {
+        var dispatcher = new QueuedUiDispatcher();
+        using var vm = Create(dispatcher);
+
+        _processMonitor.Publish(new GameProcessSnapshot(GameProcessStatus.NotConfigured, null, [], null));
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.GameProcessText);
+
+        dispatcher.RunAll();
+        Assert.Equal("Not configured", vm.GameProcessText);
+    }
+
+    [Fact]
+    public void Constructor_ReflectsCurrentApplicationStateAndTitle()
+    {
+        _manager.Transition(ApplicationState.Starting);
+
+        using var vm = Create();
+
+        Assert.Equal("Test Title", vm.Title);
+        Assert.Equal(ApplicationState.Starting, vm.ApplicationState);
+        Assert.Equal("Starting", vm.ApplicationStatusText);
+    }
+
+    [Fact]
+    public void ApplicationStateChange_UpdatesStateAndRaisesPropertyChanged()
+    {
+        using var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _manager.Transition(ApplicationState.Starting);
+        _manager.Transition(ApplicationState.Running);
+
+        Assert.Equal(ApplicationState.Running, vm.ApplicationState);
+        Assert.Equal("Running", vm.ApplicationStatusText);
+        Assert.Contains(nameof(DashboardViewModel.ApplicationState), changed);
+        Assert.Contains(nameof(DashboardViewModel.ApplicationStatusText), changed);
+    }
+
+    [Fact]
+    public void ApplicationStateChange_IsMarshalledThroughDispatcher()
+    {
+        var dispatcher = new QueuedUiDispatcher();
+        using var vm = Create(dispatcher);
+
+        _manager.Transition(ApplicationState.Starting);
+        Assert.Equal(ApplicationState.Created, vm.ApplicationState);
+
+        dispatcher.RunAll();
+        Assert.Equal(ApplicationState.Starting, vm.ApplicationState);
+    }
+
+    [Fact]
+    public void Constructor_LoadsExistingActivityNewestFirst()
+    {
+        _feed.Seed("one");
+        _feed.Seed("two");
+
+        using var vm = Create();
+
+        Assert.Equal(["two", "one"], vm.RecentActivity.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void NewActivity_IsInsertedAtTop_AndTrimmedToCapacity()
+    {
+        using var vm = Create();
+
+        _feed.Publish("1");
+        _feed.Publish("2");
+        _feed.Publish("3");
+        _feed.Publish("4");
+
+        Assert.Equal(["4", "3", "2"], vm.RecentActivity.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void ActivityRaisedForSnapshotEntry_IsNotDuplicated()
+    {
+        // Simulates an entry that is both in the initial snapshot and delivered by the event
+        // (it was added between subscription and snapshot).
+        var dispatcher = new QueuedUiDispatcher();
+        var raced = _feed.Seed("raced");
+        using var vm = Create(dispatcher);
+
+        _feed.Raise(raced);
+        dispatcher.RunAll();
+
+        Assert.Single(vm.RecentActivity);
+    }
+
+    [Fact]
+    public void Dispose_UnsubscribesFromServices()
+    {
+        var vm = Create();
+        Assert.True(_manager.HasSubscribers);
+        Assert.True(_feed.HasSubscribers);
+        Assert.True(_processMonitor.HasSubscribers);
+        Assert.True(_windowTracker.HasSubscribers);
+
+        vm.Dispose();
+        vm.Dispose(); // idempotent
+
+        Assert.False(_manager.HasSubscribers);
+        Assert.False(_feed.HasSubscribers);
+        Assert.False(_processMonitor.HasSubscribers);
+        Assert.False(_windowTracker.HasSubscribers);
+    }
+
+    [Fact]
+    public void Phase1_HuntingInformationIsNotAvailable_AndControlsAreDisabled()
+    {
+        using var vm = Create();
+
+        Assert.Equal(DashboardViewModel.HuntingNotAvailableText, vm.HuntingStatusText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.CurrentTargetText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.KillCountText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.RuntimeDurationText);
+        Assert.False(vm.AreHuntingControlsEnabled);
+        Assert.False(string.IsNullOrWhiteSpace(vm.HuntingControlsToolTip));
+    }
+}

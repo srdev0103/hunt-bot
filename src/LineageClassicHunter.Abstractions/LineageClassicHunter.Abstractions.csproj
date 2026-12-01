@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Contracts only: interfaces, enums and data models shared between modules.
+    This project must not reference any other solution project or any third-party package.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LineageClassicHunter.Abstractions</RootNamespace>
+  </PropertyGroup>
+
+</Project>

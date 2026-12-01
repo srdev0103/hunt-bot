@@ -1,0 +1,89 @@
+using LineageClassicHunter.App.Threading;
+using LineageClassicHunter.App.ViewModels;
+using LineageClassicHunter.App.Views;
+using LineageClassicHunter.Core.Configuration;
+using LineageClassicHunter.Core.DependencyInjection;
+using LineageClassicHunter.Infrastructure.Logging;
+using LineageClassicHunter.WindowsIntegration.Configuration;
+using LineageClassicHunter.WindowsIntegration.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace LineageClassicHunter.App.Composition;
+
+/// <summary>
+/// The single place where concrete implementations are wired to their interfaces.
+/// </summary>
+/// <remarks>
+/// Module registration order follows the master specification's integration order.
+/// Later phases add one module registration at a time (e.g. <c>services.AddWindowsIntegration()</c> in Phase 2).
+/// </remarks>
+public static class CompositionRoot
+{
+    public const string SettingsFileName = "appsettings.json";
+
+    /// <summary>Loads configuration from <see cref="SettingsFileName"/> in <paramref name="basePath"/>.</summary>
+    public static IConfiguration BuildConfiguration(string basePath) =>
+        new ConfigurationBuilder()
+            .SetBasePath(basePath)
+            .AddJsonFile(SettingsFileName, optional: false, reloadOnChange: false)
+            .Build();
+
+    /// <summary>Registers every application service.</summary>
+    public static IServiceCollection ConfigureServices(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string? logDirectoryOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddSingleton(configuration);
+
+        // Infrastructure
+        services.AddApplicationLogging(configuration, logDirectoryOverride);
+
+        // 1. Core Application
+        services.AddCoreApplication(configuration);
+
+        // 2. Windows Integration (Phase 2)
+        services.AddWindowsIntegration(configuration);
+
+        // 3–10. Functional modules are registered here in later phases, one module per phase.
+
+        // 11. UI
+        services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+        services.AddSingleton<DashboardViewModel>();
+        services.AddTransient<MainWindow>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Builds a validated service provider and eagerly validates settings so that
+    /// configuration errors surface at startup rather than on first use.
+    /// </summary>
+    public static ServiceProvider BuildServiceProvider(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true,
+        });
+
+        try
+        {
+            _ = provider.GetRequiredService<IOptions<ApplicationSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value;
+            return provider;
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
+    }
+}

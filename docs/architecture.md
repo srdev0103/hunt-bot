@@ -1,0 +1,142 @@
+# Architecture
+
+This document describes the solution structure and the rules every phase must follow.
+The authoritative requirements are in [MASTER_DEVELOPMENT_SPECIFICATION.md](../MASTER_DEVELOPMENT_SPECIFICATION.md).
+
+## Solution layout
+
+```
+LineageClassicHunter.slnx
+src/
+  LineageClassicHunter.Abstractions            Contracts only: interfaces, enums, data models (no dependencies)
+  LineageClassicHunter.Core                    Module 1: ApplicationManager, lifecycle, settings, module registration
+  LineageClassicHunter.Infrastructure.Logging  Serilog pipeline + in-memory activity feed (foundation of Module 10)
+  LineageClassicHunter.WindowsIntegration      Module 2: process monitor, window tracker, Win32 interop (Phase 2)
+  LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
+tests/
+  LineageClassicHunter.Core.Tests
+  LineageClassicHunter.Infrastructure.Logging.Tests
+  LineageClassicHunter.WindowsIntegration.Tests Unit tests (fake native layer) + real-OS integration tests
+  LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
+  LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
+```
+
+## Dependency rules
+
+```
+            Abstractions            (references nothing)
+           ▲     ▲      ▲
+           │     │      │
+         Core  Logging  <Module>    (reference Abstractions only; never each other's implementations)
+           ▲     ▲      ▲
+           └─────┴──────┘
+                App                 (composition root: the only project that references implementations)
+```
+
+1. `Abstractions` references only the .NET base class library.
+2. `Core`, infrastructure and module projects reference `Abstractions` and never the UI.
+3. Modules communicate only through interfaces in `Abstractions`.
+4. Only `App` references WPF and concrete implementations.
+5. These rules are enforced by `LineageClassicHunter.Architecture.Tests`.
+
+## Module map
+
+| # | Module | Contract namespace (Abstractions) | Status after Phase 2 |
+|---|--------|-----------------------------------|----------------------|
+| 1 | Core Application | `Application` | **Implemented** (`IApplicationManager`, `IApplicationModule`) |
+| 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`) |
+| 3 | Memory Inspection | `MemoryInspection` | Provisional interface: `IMemoryInspector` |
+| 4 | Game State Provider | `GameState` | Provisional interface: `IGameStateProvider` |
+| 5 | Detection Engine | `Detection` | Provisional interface: `IMonsterDetector` |
+| 6 | Monster Tracking | `Tracking` | Provisional interface: `IMonsterTracker` |
+| 7 | Decision Engine | `Decision` | Provisional interface: `ITargetSelector` |
+| 8 | Hunting Engine | `Hunting` | Provisional interface: `IHuntingEngine`; `HuntingState` enum (8 spec states) |
+| 9 | Automation Engine | `Automation` | Provisional interface: `IInputController` |
+| 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
+| 11 | UI Dashboard | (App project) | **Basic dashboard implemented** |
+
+"Provisional" means the interface name, namespace and responsibility are reserved, but its members are
+intentionally not defined yet. Each is finalized in its own phase and reported as a contract change.
+
+## Adding a module (Phases 2+)
+
+1. Define or finalize the module's interfaces and data contracts in `Abstractions/<Module>/`.
+2. Create `src/LineageClassicHunter.<Module>` referencing `Abstractions` only.
+3. Provide `services.Add<Module>()` in that project. If the module needs startup/shutdown work,
+   implement `IApplicationModule` and register it with `services.AddApplicationModule<T>()`.
+4. Create `tests/LineageClassicHunter.<Module>.Tests` with mocks for any dependencies.
+5. Call `services.Add<Module>()` in `App/Composition/CompositionRoot.cs` in integration order.
+6. Update `ModuleContractTests.Phase1_NoFutureModuleInterfaceIsImplemented` to stop guarding the
+   module's interfaces, and update the module map above.
+
+## Windows Integration (Module 2)
+
+| Component | Responsibility |
+|-----------|----------------|
+| `ProcessMonitor` (`IProcessMonitor`) | Finds processes by the configured names. Identifies a process by ID **and** start time, which guards against ID reuse. Auto-selects a single match; with several matches it reports `SelectionRequired` until `SelectProcess(pid)` is called. |
+| `WindowTracker` (`IWindowTracker`) | Finds the selected process's main window: visible, unowned, not a tool window, matching the optional class and title filters, largest first, and kept stable once chosen. Reports bounds, client area, DPI, state, foreground and responsiveness. |
+| `WindowsIntegrationModule` (`IApplicationModule`, order 200) | Polls on a background task at `PollingIntervalMilliseconds`: process first, then window. Starts and stops with the application. |
+| `NativeProcessApi` / `NativeWindowApi` | Source-generated P/Invoke (`LibraryImport`) wrappers behind internal interfaces, so the logic is unit-tested with fakes. |
+
+**Access boundary.** Processes are opened with `PROCESS_QUERY_LIMITED_INFORMATION` only. That right cannot read
+or write memory. If the OS denies even this, the process is still reported, with
+`IsInformationRestricted = true` and a reason; the denial is never worked around. Window queries are read-only:
+nothing here moves, focuses or sends input to the game window.
+
+**Change reporting.** Both services raise `Changed` only when their snapshot actually changes. Subscriber exceptions
+are isolated and logged. Status changes are logged at Information; moves and focus changes at Debug.
+
+**Polling vs. hooks.** Polling was chosen over `SetWinEventHook` and process-creation events. It is deterministic, needs
+no message-loop thread, and detects every state (start, exit, restart, move, minimize, hang) through one code path.
+At the default 1 s interval, the cost is one process enumeration plus a few window queries.
+
+## Application lifecycle
+
+`ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
+
+```
+Created ──► Starting ──► Running ──► Stopping ──► Stopped (terminal)
+   │           │  │                     ▲
+   │           │  └──► Faulted ─────────┤
+   │           └── (cancelled) ─────────┤
+   └────────────────────────────────────┘
+```
+
+- Modules initialize in ascending `Order` (then name) and shut down in reverse.
+- A failed module initialization rolls back the modules already initialized and leaves the state `Faulted`.
+- Shutdown failures are isolated per module and logged.
+- Lifecycle calls are serialized; duplicate starts are rejected. `StopAsync` is idempotent.
+- The WPF `App` keeps the main window open until `StopAsync` finishes (bounded by
+  `Application:ShutdownTimeoutSeconds`), then disposes the container, which flushes the logs.
+
+## Logging
+
+- All components log through `Microsoft.Extensions.Logging.ILogger<T>` with source-generated `[LoggerMessage]` methods.
+- Serilog is the only provider. Sinks: a rolling daily file in `%LOCALAPPDATA%\LineageClassicHunter\logs`,
+  the debugger output, and `InMemoryActivitySink`, which backs `IActivityFeed` for the dashboard.
+- Settings live in the `ApplicationLogging` section of `appsettings.json`.
+- Global handlers log unhandled dispatcher, AppDomain and unobserved task exceptions.
+
+## Threading
+
+- View models never touch the WPF dispatcher directly; they use `IUiDispatcher`.
+- Services raise events on any thread; the dashboard marshals them with `IUiDispatcher.Post` (non-blocking).
+- Library code uses `ConfigureAwait(false)`.
+
+## Decision log
+
+| # | Decision | Rationale |
+|---|----------|-----------|
+| D1 | All contracts live in one `Abstractions` project, one namespace per module | Prevents circular dependencies by construction without needing about 20 contract projects |
+| D2 | Module interfaces are provisional (no members) in Phase 1 | Phases 2–8 each own their contract design; avoids speculative APIs and premature functionality |
+| D3 | Module projects are created in their own phase | No empty placeholder projects; the convention is documented above |
+| D4 | No `Microsoft.Extensions.Hosting`; the M.E. DI/Configuration/Options/Logging packages are used directly | Smallest dependency set; `ApplicationManager` owns the lifecycle as the spec requires |
+| D5 | Hand-written MVVM helpers (`ObservableObject`, `IUiDispatcher`) and hand-written test fakes | No packages outside the approved stack |
+| D6 | xUnit v3 on Microsoft.Testing.Platform (`global.json` → `test.runner`) | Current xUnit; the .NET 10 SDK requires opting in to MTP for `dotnet test` |
+| D7 | Per-Monitor V2 DPI awareness, `asInvoker` | Physical-pixel coordinates for later Win32/OpenCV work; elevation is not assumed |
+| D8 | Central Package Management (`Directory.Packages.props`), warnings as errors | One place for versions; keeps the build clean |
+| D9 | Microsoft.Extensions packages pinned to 10.0.x | Matches the .NET 10 runtime (11.0.x targets .NET 11) |
+| D10 | Game identification is configuration-driven; no process or window names are hard-coded | The game's identifiers were not provided; they also change between clients and regions |
+| D11 | Windows Integration polls instead of using event hooks | Deterministic, testable, one code path (see the Windows Integration section) |
+| D12 | Module implementation types are `internal`; only interfaces, settings and DI entry points are public | Modules can only be used through their contracts (enforced by an architecture test) |
+| D13 | A module registers its own `IApplicationModule` in its DI extension (two lines, without `Core.AddApplicationModule`) | Keeps the module dependent on Abstractions only |

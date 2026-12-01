@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Enforces dependency rules between solution assemblies using reflection (no extra packages). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LineageClassicHunter.App\LineageClassicHunter.App.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,125 @@
+using System.IO;
+using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
+using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Composition;
+using LineageClassicHunter.App.Tests.Fakes;
+using LineageClassicHunter.App.Threading;
+using LineageClassicHunter.App.ViewModels;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace LineageClassicHunter.App.Tests.Composition;
+
+public sealed class CompositionRootTests : IDisposable
+{
+    private readonly string _logDirectory =
+        Path.Combine(Path.GetTempPath(), "LineageClassicHunter.Tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_logDirectory))
+            {
+                Directory.Delete(_logDirectory, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Best effort cleanup.
+        }
+    }
+
+    private ServiceProvider BuildProvider(IConfiguration configuration)
+    {
+        var services = CompositionRoot.ConfigureServices(new ServiceCollection(), configuration, _logDirectory);
+        // WpfUiDispatcher requires a running WPF Application; replace it for headless tests.
+        services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, ImmediateUiDispatcher>());
+        return CompositionRoot.BuildServiceProvider(services);
+    }
+
+    private static IConfiguration InMemory(params (string Key, string? Value)[] values) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value)))
+            .Build();
+
+    [Fact]
+    public void ShippedAppSettings_LoadAndProduceAValidContainer()
+    {
+        var configuration = CompositionRoot.BuildConfiguration(AppContext.BaseDirectory);
+
+        using var provider = BuildProvider(configuration);
+
+        Assert.Equal("Lineage Classic Hunter", configuration["Application:Title"]);
+        Assert.NotNull(provider.GetRequiredService<IApplicationManager>());
+    }
+
+    [Fact]
+    public void Container_ResolvesCoreServicesAsSingletons()
+    {
+        using var provider = BuildProvider(InMemory());
+
+        Assert.Same(provider.GetRequiredService<IApplicationManager>(), provider.GetRequiredService<IApplicationManager>());
+        Assert.Same(provider.GetRequiredService<IActivityFeed>(), provider.GetRequiredService<IActivityFeed>());
+        Assert.Same(provider.GetRequiredService<DashboardViewModel>(), provider.GetRequiredService<DashboardViewModel>());
+        Assert.NotNull(provider.GetRequiredService<ILogger<CompositionRootTests>>());
+    }
+
+    [Fact]
+    public async Task Container_RunsApplicationLifecycle_AndReportsItThroughLoggingAndDashboard()
+    {
+        using var provider = BuildProvider(InMemory());
+        var manager = provider.GetRequiredService<IApplicationManager>();
+        var dashboard = provider.GetRequiredService<DashboardViewModel>();
+
+        await manager.StartAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ApplicationState.Running, dashboard.ApplicationState);
+
+        await manager.StopAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ApplicationState.Stopped, dashboard.ApplicationState);
+
+        Assert.Contains(dashboard.RecentActivity, e => e.Message == "Application started");
+        Assert.Contains(dashboard.RecentActivity, e => e.Message == "Application stopped");
+        Assert.Contains(dashboard.RecentActivity, e => e.Message == "Application state changed Starting -> Running");
+    }
+
+    [Fact]
+    public void WindowsIntegration_IsRegistered_AsLifecycleModule_AndDefaultsToNotConfigured()
+    {
+        using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
+
+        var module = Assert.Single(provider.GetServices<IApplicationModule>());
+        Assert.Equal("Windows Integration", module.Name);
+        Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
+    }
+
+    [Fact]
+    public void InvalidWindowsIntegrationSettings_FailAtBuildTime()
+    {
+        Assert.Throws<OptionsValidationException>(() => BuildProvider(InMemory(("WindowsIntegration:PollingIntervalMilliseconds", "1"))));
+    }
+
+    [Fact]
+    public void InvalidApplicationSettings_FailAtBuildTime()
+    {
+        Assert.Throws<OptionsValidationException>(() => BuildProvider(InMemory(("Application:Title", ""))));
+    }
+
+    [Fact]
+    public void InvalidLoggingSettings_FailAtRegistration()
+    {
+        Assert.Throws<InvalidOperationException>(() => BuildProvider(InMemory(("ApplicationLogging:ActivityFeedCapacity", "-1"))));
+    }
+
+    [Fact]
+    public void MissingSettingsFile_Throws()
+    {
+        var emptyDirectory = Directory.CreateDirectory(Path.Combine(_logDirectory, "empty")).FullName;
+
+        Assert.Throws<FileNotFoundException>(() => CompositionRoot.BuildConfiguration(emptyDirectory));
+    }
+}

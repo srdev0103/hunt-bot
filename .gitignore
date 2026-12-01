@@ -1,0 +1,23 @@
+## .NET build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+*.user
+*.suo
+*.rsuser
+
+## IDE
+.vs/
+.vscode/*
+!.vscode/settings.json
+.idea/
+
+## Test results
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.xml
+
+## Packages
+*.nupkg
+packages/

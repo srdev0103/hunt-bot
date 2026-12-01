@@ -1,0 +1,179 @@
+using System.Collections.ObjectModel;
+using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
+using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Threading;
+using LineageClassicHunter.Core.Configuration;
+using Microsoft.Extensions.Options;
+
+namespace LineageClassicHunter.App.ViewModels;
+
+/// <summary>
+/// Main dashboard view model. Observes application services only (never internal engine implementations).
+/// </summary>
+/// <remarks>
+/// Application status, game process/window status (Phase 2) and recent activity are live. Hunting status, current target,
+/// kill count and runtime are displayed as "not available" because the services that produce them
+/// (Hunting Engine, Phase 7; Monitoring, later phases) do not exist yet. Start / Pause / Resume / Stop
+/// are shown disabled until the Hunting and Automation engines are implemented (Phases 7–8).
+/// </remarks>
+public sealed class DashboardViewModel : ObservableObject, IDisposable
+{
+    public const string NotAvailableText = "—";
+    public const string HuntingNotAvailableText = "Not available";
+    public const string HuntingControlsUnavailableReason = "Hunting controls become available when the Hunting and Automation engines are implemented (Phases 7–8).";
+
+    private readonly IApplicationManager _applicationManager;
+    private readonly IActivityFeed _activityFeed;
+    private readonly IProcessMonitor _processMonitor;
+    private readonly IWindowTracker _windowTracker;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
+    private ApplicationState _applicationState;
+    private GameProcessSnapshot _gameProcess;
+    private GameWindowSnapshot _gameWindow;
+    private bool _disposed;
+
+    public DashboardViewModel(
+        IApplicationManager applicationManager,
+        IActivityFeed activityFeed,
+        IProcessMonitor processMonitor,
+        IWindowTracker windowTracker,
+        IUiDispatcher dispatcher,
+        IOptions<ApplicationSettings> settings)
+    {
+        ArgumentNullException.ThrowIfNull(applicationManager);
+        ArgumentNullException.ThrowIfNull(activityFeed);
+        ArgumentNullException.ThrowIfNull(processMonitor);
+        ArgumentNullException.ThrowIfNull(windowTracker);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        _applicationManager = applicationManager;
+        _activityFeed = activityFeed;
+        _processMonitor = processMonitor;
+        _windowTracker = windowTracker;
+        _dispatcher = dispatcher;
+        Title = settings.Value.Title;
+        MaxActivityEntries = activityFeed.Capacity;
+
+        // Subscribe before taking the snapshot so no entry is lost; entries that arrive in
+        // between are recognised (by reference) and not added twice.
+        _applicationManager.StateChanged += OnApplicationStateChanged;
+        _activityFeed.EntryAdded += OnActivityEntryAdded;
+        _processMonitor.Changed += OnGameProcessChanged;
+        _windowTracker.Changed += OnGameWindowChanged;
+
+        _applicationState = applicationManager.State;
+        _gameProcess = processMonitor.Current;
+        _gameWindow = windowTracker.Current;
+        foreach (var entry in activityFeed.GetRecent())
+        {
+            _snapshotEntries.Add(entry);
+            RecentActivity.Insert(0, entry);
+        }
+    }
+
+    public string Title { get; }
+
+    public int MaxActivityEntries { get; }
+
+    /// <summary>Recent activity, newest first.</summary>
+    public ObservableCollection<ActivityEntry> RecentActivity { get; } = [];
+
+    public ApplicationState ApplicationState
+    {
+        get => _applicationState;
+        private set
+        {
+            if (SetProperty(ref _applicationState, value))
+            {
+                OnPropertyChanged(nameof(ApplicationStatusText));
+            }
+        }
+    }
+
+    public string ApplicationStatusText => ApplicationState.ToString();
+
+    // ---- Phase 2: Windows Integration status ----
+    public GameProcessSnapshot GameProcess
+    {
+        get => _gameProcess;
+        private set
+        {
+            if (SetProperty(ref _gameProcess, value))
+            {
+                OnPropertyChanged(nameof(GameProcessText));
+            }
+        }
+    }
+
+    public string GameProcessText => GameStatusFormatter.FormatProcess(GameProcess);
+
+    public GameWindowSnapshot GameWindow
+    {
+        get => _gameWindow;
+        private set
+        {
+            if (SetProperty(ref _gameWindow, value))
+            {
+                OnPropertyChanged(nameof(GameWindowText));
+            }
+        }
+    }
+
+    public string GameWindowText => GameStatusFormatter.FormatWindow(GameWindow);
+
+    // ---- Phase 1: not yet backed by a service (see class remarks). ----
+    public string HuntingStatusText => HuntingNotAvailableText;
+
+    public string CurrentTargetText => NotAvailableText;
+
+    public string KillCountText => NotAvailableText;
+
+    public string RuntimeDurationText => NotAvailableText;
+
+    public bool AreHuntingControlsEnabled => false;
+
+    public string HuntingControlsToolTip => HuntingControlsUnavailableReason;
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _applicationManager.StateChanged -= OnApplicationStateChanged;
+        _activityFeed.EntryAdded -= OnActivityEntryAdded;
+        _processMonitor.Changed -= OnGameProcessChanged;
+        _windowTracker.Changed -= OnGameWindowChanged;
+    }
+
+    private void OnApplicationStateChanged(object? sender, ApplicationStateChangedEventArgs e) =>
+        _dispatcher.Post(() => ApplicationState = e.Current);
+
+    private void OnGameProcessChanged(object? sender, GameProcessChangedEventArgs e) =>
+        _dispatcher.Post(() => GameProcess = e.Current);
+
+    private void OnGameWindowChanged(object? sender, GameWindowChangedEventArgs e) =>
+        _dispatcher.Post(() => GameWindow = e.Current);
+
+    private void OnActivityEntryAdded(object? sender, ActivityEntry entry) =>
+        _dispatcher.Post(() => AddActivityEntry(entry));
+
+    private void AddActivityEntry(ActivityEntry entry)
+    {
+        if (_snapshotEntries.Count > 0 && _snapshotEntries.Remove(entry))
+        {
+            return;
+        }
+
+        RecentActivity.Insert(0, entry);
+        while (RecentActivity.Count > MaxActivityEntries)
+        {
+            RecentActivity.RemoveAt(RecentActivity.Count - 1);
+        }
+    }
+}

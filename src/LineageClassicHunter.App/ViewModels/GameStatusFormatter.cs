@@ -1,0 +1,76 @@
+using LineageClassicHunter.Abstractions.WindowsIntegration;
+
+namespace LineageClassicHunter.App.ViewModels;
+
+/// <summary>Converts Windows Integration snapshots into short dashboard text.</summary>
+public static class GameStatusFormatter
+{
+    public const string CheckingText = "Checking…";
+    public const string Separator = " · ";
+
+    public static string FormatProcess(GameProcessSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        return snapshot.Status switch
+        {
+            GameProcessStatus.Unknown => CheckingText,
+            GameProcessStatus.NotConfigured => "Not configured",
+            GameProcessStatus.NotRunning => "Not running",
+            GameProcessStatus.SelectionRequired => $"{snapshot.Candidates.Count} instances running – selection required",
+            GameProcessStatus.Running when snapshot.Process is { } process => FormatRunningProcess(process),
+            GameProcessStatus.Error => $"Error: {snapshot.Detail}",
+            _ => snapshot.Status.ToString(),
+        };
+    }
+
+    public static string FormatWindow(GameWindowSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        return snapshot.Status switch
+        {
+            GameWindowStatus.Unknown => CheckingText,
+            GameWindowStatus.NoProcess => DashboardViewModel.NotAvailableText,
+            GameWindowStatus.NotFound => "Not found",
+            GameWindowStatus.Available when snapshot.Window is { } window => FormatAvailableWindow(window),
+            GameWindowStatus.Error => $"Error: {snapshot.Detail}",
+            _ => snapshot.Status.ToString(),
+        };
+    }
+
+    private static string FormatRunningProcess(GameProcessInfo process)
+    {
+        var bitness = process.Bitness switch
+        {
+            ProcessBitness.Bit32 => "32-bit",
+            ProcessBitness.Bit64 => "64-bit",
+            _ => "bitness unknown",
+        };
+
+        var text = $"{process.ProcessName}{Separator}PID {process.ProcessId}{Separator}{bitness}";
+        return process.IsInformationRestricted ? text + Separator + "limited access" : text;
+    }
+
+    private static string FormatAvailableWindow(GameWindowInfo window)
+    {
+        var parts = new List<string>
+        {
+            window.State == GameWindowState.Minimized
+                ? "Minimized"
+                : $"{window.ClientBounds.Width}×{window.ClientBounds.Height} at ({window.ClientBounds.X}, {window.ClientBounds.Y})",
+        };
+
+        if (window.IsForeground)
+        {
+            parts.Add("active");
+        }
+
+        if (!window.IsResponding)
+        {
+            parts.Add("not responding");
+        }
+
+        return string.Join(Separator, parts);
+    }
+}
