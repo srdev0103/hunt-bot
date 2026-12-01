@@ -26,6 +26,7 @@ public sealed class MainWindowTests
                 feed,
                 new FakeProcessMonitor(),
                 new FakeWindowTracker(),
+                new FakeMemoryInspector(),
                 new ImmediateUiDispatcher(),
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }));
 

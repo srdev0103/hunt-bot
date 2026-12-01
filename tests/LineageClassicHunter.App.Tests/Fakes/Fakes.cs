@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Threading;
@@ -95,6 +96,24 @@ internal sealed class FakeWindowTracker : IWindowTracker
     }
 
     public GameWindowSnapshot Refresh() => Current;
+}
+
+internal sealed class FakeMemoryInspector : IMemoryInspector
+{
+    public MemoryInspectionSnapshot Current { get; private set; } = MemoryInspectionSnapshot.Initial;
+
+    public event EventHandler<MemoryInspectionChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(MemoryInspectionSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new MemoryInspectionChangedEventArgs(previous, next));
+    }
+
+    public MemoryInspectionSnapshot Refresh() => Current;
 }
 
 internal sealed class FakeActivityFeed(int capacity) : IActivityFeed

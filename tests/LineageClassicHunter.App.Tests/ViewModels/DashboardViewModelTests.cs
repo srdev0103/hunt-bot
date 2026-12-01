@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Tests.Fakes;
 using LineageClassicHunter.App.Threading;
@@ -14,6 +15,7 @@ public sealed class DashboardViewModelTests
     private readonly FakeActivityFeed _feed = new(capacity: 3);
     private readonly FakeProcessMonitor _processMonitor = new();
     private readonly FakeWindowTracker _windowTracker = new();
+    private readonly FakeMemoryInspector _memoryInspector = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -21,6 +23,7 @@ public sealed class DashboardViewModelTests
             _feed,
             _processMonitor,
             _windowTracker,
+            _memoryInspector,
             dispatcher ?? new ImmediateUiDispatcher(),
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
 
@@ -40,6 +43,18 @@ public sealed class DashboardViewModelTests
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.GameWindowText);
         Assert.Contains(nameof(DashboardViewModel.GameProcessText), changed);
         Assert.Contains(nameof(DashboardViewModel.GameWindowText), changed);
+    }
+
+    [Fact]
+    public void MemoryStatus_FollowsMemoryInspector()
+    {
+        using var vm = Create();
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.MemoryText);
+
+        _memoryInspector.Publish(new MemoryInspectionSnapshot(MemoryInspectionStatus.AccessDenied, 100, ProcessBitness.Bit64, [], "denied"));
+
+        Assert.Equal("Access denied", vm.MemoryText);
+        Assert.Equal("denied", vm.Memory.Detail);
     }
 
     [Fact]
@@ -143,6 +158,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_feed.HasSubscribers);
         Assert.True(_processMonitor.HasSubscribers);
         Assert.True(_windowTracker.HasSubscribers);
+        Assert.True(_memoryInspector.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -151,6 +167,7 @@ public sealed class DashboardViewModelTests
         Assert.False(_feed.HasSubscribers);
         Assert.False(_processMonitor.HasSubscribers);
         Assert.False(_windowTracker.HasSubscribers);
+        Assert.False(_memoryInspector.HasSubscribers);
     }
 
     [Fact]

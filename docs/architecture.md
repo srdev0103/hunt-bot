@@ -12,11 +12,15 @@ src/
   LineageClassicHunter.Core                    Module 1: ApplicationManager, lifecycle, settings, module registration
   LineageClassicHunter.Infrastructure.Logging  Serilog pipeline + in-memory activity feed (foundation of Module 10)
   LineageClassicHunter.WindowsIntegration      Module 2: process monitor, window tracker, Win32 interop (Phase 2)
+  LineageClassicHunter.MemoryInspection        Module 3: read-only memory sessions, field reader, scanner (Phase 3)
+tools/
+  LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
   LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
 tests/
   LineageClassicHunter.Core.Tests
   LineageClassicHunter.Infrastructure.Logging.Tests
   LineageClassicHunter.WindowsIntegration.Tests Unit tests (fake native layer) + real-OS integration tests
+  LineageClassicHunter.MemoryInspection.Tests  Simulated address space + real-process memory tests
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -41,11 +45,11 @@ tests/
 
 ## Module map
 
-| # | Module | Contract namespace (Abstractions) | Status after Phase 2 |
+| # | Module | Contract namespace (Abstractions) | Status after Phase 3 |
 |---|--------|-----------------------------------|----------------------|
 | 1 | Core Application | `Application` | **Implemented** (`IApplicationManager`, `IApplicationModule`) |
 | 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`) |
-| 3 | Memory Inspection | `MemoryInspection` | Provisional interface: `IMemoryInspector` |
+| 3 | Memory Inspection | `MemoryInspection` | **Implemented** (`IMemoryInspector`, `IProcessMemoryProvider`, `IMemoryDataReader`, `IMemoryScanner`); see [memory-inspection-guide.md](memory-inspection-guide.md) |
 | 4 | Game State Provider | `GameState` | Provisional interface: `IGameStateProvider` |
 | 5 | Detection Engine | `Detection` | Provisional interface: `IMonsterDetector` |
 | 6 | Monster Tracking | `Tracking` | Provisional interface: `IMonsterTracker` |
@@ -140,3 +144,9 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D11 | Windows Integration polls instead of using event hooks | Deterministic, testable, one code path (see the Windows Integration section) |
 | D12 | Module implementation types are `internal`; only interfaces, settings and DI entry points are public | Modules can only be used through their contracts (enforced by an architecture test) |
 | D13 | A module registers its own `IApplicationModule` in its DI extension (two lines, without `Core.AddApplicationModule`) | Keeps the module dependent on Abstractions only |
+| D14 | Memory sessions request only `PROCESS_QUERY_INFORMATION \| PROCESS_VM_READ` | Read-only by construction; a denial is reported (`AccessDenied`) and never circumvented |
+| D15 | The memory layout (fields as pointer paths + type + Min/Max) is configuration, not code | Offsets are discovered by the user and change with game updates |
+| D16 | `ScanValue` keeps integers exact instead of using `double` | A double cannot represent every 64-bit integer; found by a real-memory test |
+| D17 | `PointerPath`, `BytePattern` and `ScanValue` parsing lives with these value types in Abstractions | They are data-contract value types (like `Guid.Parse`), shared by the module, the app config and tools |
+| D18 | Memory Inspection duplicates a few kernel32 P/Invoke declarations already in Windows Integration | Modules must not reference each other; a shared interop project can be introduced if duplication grows |
+| D19 | MemoryLab is a separate tool project that uses only Module 3's public DI entry point and interfaces | Analytics are usable without running the WPF app; no UI coupling |

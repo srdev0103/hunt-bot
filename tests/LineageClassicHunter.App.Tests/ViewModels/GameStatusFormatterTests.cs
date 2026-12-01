@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Geometry;
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.ViewModels;
 
@@ -60,6 +61,24 @@ public sealed class GameStatusFormatterTests
         Assert.Equal(
             "Minimized",
             GameStatusFormatter.FormatWindow(new GameWindowSnapshot(GameWindowStatus.Available, Window(GameWindowState.Minimized), null)));
+    }
+
+    [Fact]
+    public void FormatMemory_AllStatuses()
+    {
+        MemoryInspectionSnapshot Snapshot(MemoryInspectionStatus status, params MemoryFieldReading[] fields) =>
+            new(status, 1, ProcessBitness.Bit64, fields, "detail");
+        var valid = new MemoryFieldReading("Hp", MemoryValueType.Int32, 0x10, 5, MemoryFieldStatus.Valid, null);
+        var bad = valid with { Status = MemoryFieldStatus.Unresolved };
+
+        Assert.Equal("Checking…", GameStatusFormatter.FormatMemory(MemoryInspectionSnapshot.Initial));
+        Assert.Equal("Disabled", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.Disabled)));
+        Assert.Equal("—", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.NoProcess)));
+        Assert.Equal("Attached · no fields configured", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.Attached)));
+        Assert.Equal("Attached · 1/2 fields valid", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.Attached, valid, bad)));
+        Assert.Equal("Access denied", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.AccessDenied)));
+        Assert.Equal("Unsupported", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.Unsupported)));
+        Assert.Equal("Error: detail", GameStatusFormatter.FormatMemory(Snapshot(MemoryInspectionStatus.Error)));
     }
 
     [Theory]

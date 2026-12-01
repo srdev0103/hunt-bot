@@ -1,3 +1,4 @@
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 
 namespace LineageClassicHunter.App.ViewModels;
@@ -35,6 +36,24 @@ public static class GameStatusFormatter
             GameWindowStatus.NotFound => "Not found",
             GameWindowStatus.Available when snapshot.Window is { } window => FormatAvailableWindow(window),
             GameWindowStatus.Error => $"Error: {snapshot.Detail}",
+            _ => snapshot.Status.ToString(),
+        };
+    }
+
+    public static string FormatMemory(MemoryInspectionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        return snapshot.Status switch
+        {
+            MemoryInspectionStatus.Unknown => CheckingText,
+            MemoryInspectionStatus.Disabled => "Disabled",
+            MemoryInspectionStatus.NoProcess => DashboardViewModel.NotAvailableText,
+            MemoryInspectionStatus.Attached when snapshot.Fields.Count == 0 => "Attached" + Separator + "no fields configured",
+            MemoryInspectionStatus.Attached => $"Attached{Separator}{snapshot.ValidFieldCount}/{snapshot.Fields.Count} fields valid",
+            MemoryInspectionStatus.AccessDenied => "Access denied",
+            MemoryInspectionStatus.Unsupported => "Unsupported",
+            MemoryInspectionStatus.Error => $"Error: {snapshot.Detail}",
             _ => snapshot.Status.ToString(),
         };
     }

@@ -19,6 +19,7 @@
     <ProjectReference Include="..\LineageClassicHunter.Core\LineageClassicHunter.Core.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Infrastructure.Logging\LineageClassicHunter.Infrastructure.Logging.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.WindowsIntegration\LineageClassicHunter.WindowsIntegration.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.MemoryInspection\LineageClassicHunter.MemoryInspection.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,6 +3,7 @@ using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Core.Application;
 using LineageClassicHunter.Infrastructure.Logging;
+using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
 
 namespace LineageClassicHunter.Architecture.Tests;
@@ -53,6 +54,7 @@ public sealed class ModuleContractTests
     [
         "IProcessMonitor", // Phase 2
         "IWindowTracker",  // Phase 2
+        "IMemoryInspector", // Phase 3
     ];
 
     /// <summary>
@@ -72,6 +74,7 @@ public sealed class ModuleContractTests
                 typeof(ApplicationManager).Assembly,
                 typeof(InMemoryActivitySink).Assembly,
                 typeof(WindowsIntegrationServiceCollectionExtensions).Assembly,
+                typeof(MemoryInspectionServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

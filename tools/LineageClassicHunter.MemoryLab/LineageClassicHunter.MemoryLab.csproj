@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Interactive memory-analysis console for studying a process's memory layout (read-only).
+    A developer tool: uses Module 3 only through its public interfaces and DI entry point.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>LineageClassicHunter.MemoryLab</RootNamespace>
+    <AssemblyName>memlab</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LineageClassicHunter.MemoryInspection\LineageClassicHunter.MemoryInspection.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+</Project>

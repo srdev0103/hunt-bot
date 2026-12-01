@@ -4,6 +4,8 @@ using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
 using LineageClassicHunter.Core.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
+using LineageClassicHunter.MemoryInspection.Configuration;
+using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.Configuration;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
 using Microsoft.Extensions.Configuration;
@@ -50,7 +52,10 @@ public static class CompositionRoot
         // 2. Windows Integration (Phase 2)
         services.AddWindowsIntegration(configuration);
 
-        // 3–10. Functional modules are registered here in later phases, one module per phase.
+        // 3. Memory Inspection (Phase 3)
+        services.AddMemoryInspection(configuration);
+
+        // 4–10. Functional modules are registered here in later phases, one module per phase.
 
         // 11. UI
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -78,6 +83,7 @@ public static class CompositionRoot
         {
             _ = provider.GetRequiredService<IOptions<ApplicationSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value;
             return provider;
         }
         catch

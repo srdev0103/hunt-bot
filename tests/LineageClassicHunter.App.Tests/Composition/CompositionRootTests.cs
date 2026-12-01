@@ -1,5 +1,6 @@
 using System.IO;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Composition;
@@ -88,13 +89,22 @@ public sealed class CompositionRootTests : IDisposable
     }
 
     [Fact]
-    public void WindowsIntegration_IsRegistered_AsLifecycleModule_AndDefaultsToNotConfigured()
+    public void Modules_AreRegisteredInIntegrationOrder_AndDefaultToNotConfigured()
     {
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
-        var module = Assert.Single(provider.GetServices<IApplicationModule>());
-        Assert.Equal("Windows Integration", module.Name);
+        var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
+        Assert.Equal(["Windows Integration", "Memory Inspection"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
+        Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
+    }
+
+    [Fact]
+    public void InvalidMemoryInspectionSettings_FailAtBuildTime()
+    {
+        Assert.Throws<OptionsValidationException>(() => BuildProvider(InMemory(
+            ("MemoryInspection:Fields:0:Name", "Hp"),
+            ("MemoryInspection:Fields:0:Path", "Game.exe+"))));
     }
 
     [Fact]

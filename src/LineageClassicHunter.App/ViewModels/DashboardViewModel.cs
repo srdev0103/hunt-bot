@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Threading;
@@ -27,11 +28,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IActivityFeed _activityFeed;
     private readonly IProcessMonitor _processMonitor;
     private readonly IWindowTracker _windowTracker;
+    private readonly IMemoryInspector _memoryInspector;
     private readonly IUiDispatcher _dispatcher;
     private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
     private ApplicationState _applicationState;
     private GameProcessSnapshot _gameProcess;
     private GameWindowSnapshot _gameWindow;
+    private MemoryInspectionSnapshot _memory;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -39,6 +42,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IActivityFeed activityFeed,
         IProcessMonitor processMonitor,
         IWindowTracker windowTracker,
+        IMemoryInspector memoryInspector,
         IUiDispatcher dispatcher,
         IOptions<ApplicationSettings> settings)
     {
@@ -46,6 +50,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(activityFeed);
         ArgumentNullException.ThrowIfNull(processMonitor);
         ArgumentNullException.ThrowIfNull(windowTracker);
+        ArgumentNullException.ThrowIfNull(memoryInspector);
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -53,6 +58,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _activityFeed = activityFeed;
         _processMonitor = processMonitor;
         _windowTracker = windowTracker;
+        _memoryInspector = memoryInspector;
         _dispatcher = dispatcher;
         Title = settings.Value.Title;
         MaxActivityEntries = activityFeed.Capacity;
@@ -63,10 +69,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _activityFeed.EntryAdded += OnActivityEntryAdded;
         _processMonitor.Changed += OnGameProcessChanged;
         _windowTracker.Changed += OnGameWindowChanged;
+        _memoryInspector.Changed += OnMemoryChanged;
 
         _applicationState = applicationManager.State;
         _gameProcess = processMonitor.Current;
         _gameWindow = windowTracker.Current;
+        _memory = memoryInspector.Current;
         foreach (var entry in activityFeed.GetRecent())
         {
             _snapshotEntries.Add(entry);
@@ -124,6 +132,21 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string GameWindowText => GameStatusFormatter.FormatWindow(GameWindow);
 
+    // ---- Phase 3: Memory Inspection status ----
+    public MemoryInspectionSnapshot Memory
+    {
+        get => _memory;
+        private set
+        {
+            if (SetProperty(ref _memory, value))
+            {
+                OnPropertyChanged(nameof(MemoryText));
+            }
+        }
+    }
+
+    public string MemoryText => GameStatusFormatter.FormatMemory(Memory);
+
     // ---- Phase 1: not yet backed by a service (see class remarks). ----
     public string HuntingStatusText => HuntingNotAvailableText;
 
@@ -149,7 +172,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _activityFeed.EntryAdded -= OnActivityEntryAdded;
         _processMonitor.Changed -= OnGameProcessChanged;
         _windowTracker.Changed -= OnGameWindowChanged;
+        _memoryInspector.Changed -= OnMemoryChanged;
     }
+
+    private void OnMemoryChanged(object? sender, MemoryInspectionChangedEventArgs e) =>
+        _dispatcher.Post(() => Memory = e.Current);
 
     private void OnApplicationStateChanged(object? sender, ApplicationStateChangedEventArgs e) =>
         _dispatcher.Post(() => ApplicationState = e.Current);

@@ -2,6 +2,7 @@ using System.Reflection;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Core.Application;
 using LineageClassicHunter.Infrastructure.Logging;
+using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
 
 namespace LineageClassicHunter.Architecture.Tests;
@@ -20,10 +21,14 @@ public sealed class DependencyRuleTests
     private static readonly Assembly Core = typeof(ApplicationManager).Assembly;
     private static readonly Assembly Logging = typeof(InMemoryActivitySink).Assembly;
     private static readonly Assembly WindowsIntegration = typeof(WindowsIntegrationServiceCollectionExtensions).Assembly;
+    private static readonly Assembly MemoryInspection = typeof(MemoryInspectionServiceCollectionExtensions).Assembly;
     private static readonly Assembly App = typeof(global::LineageClassicHunter.App.App).Assembly;
 
     /// <summary>All non-UI solution assemblies.</summary>
-    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, WindowsIntegration];
+    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, WindowsIntegration, MemoryInspection];
+
+    /// <summary>Functional module assemblies: each may depend on Abstractions only.</summary>
+    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection];
 
     private static IEnumerable<string> ReferencedNames(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(a => a.Name!);
@@ -53,9 +58,12 @@ public sealed class DependencyRuleTests
     }
 
     [Fact]
-    public void WindowsIntegration_ReferencesOnlyAbstractions()
+    public void Modules_ReferenceOnlyAbstractions_NeverEachOther()
     {
-        Assert.Equal([Abstractions.GetName().Name!], SolutionReferences(WindowsIntegration));
+        foreach (var module in Modules)
+        {
+            Assert.Equal([Abstractions.GetName().Name!], SolutionReferences(module));
+        }
     }
 
     [Fact]
@@ -82,7 +90,7 @@ public sealed class DependencyRuleTests
     public void ModuleImplementationTypes_AreNotPublic()
     {
         // Modules expose interfaces (in Abstractions) and DI/configuration entry points only.
-        var publicTypes = WindowsIntegration.GetExportedTypes()
+        var publicTypes = Modules.SelectMany(m => m.GetExportedTypes())
             .Where(t => t.Namespace is not null
                 && !t.Namespace.EndsWith(".DependencyInjection", StringComparison.Ordinal)
                 && !t.Namespace.EndsWith(".Configuration", StringComparison.Ordinal))
