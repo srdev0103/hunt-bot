@@ -105,7 +105,8 @@
                            ToolTip="{Binding DetectionText}" />
 
                 <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource LabelText}" Text="Hunting" />
-                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}"
+                           ToolTip="{Binding HuntingReasonText}" />
 
                 <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelText}" Text="Current target" />
                 <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}"

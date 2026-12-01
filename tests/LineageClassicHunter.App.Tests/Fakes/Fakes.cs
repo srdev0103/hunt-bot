@@ -2,6 +2,7 @@ using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
@@ -190,6 +191,57 @@ internal sealed class FakeDecisionAdvisor : IDecisionAdvisor
     }
 
     public DecisionSnapshot Evaluate() => Current;
+}
+
+internal sealed class FakeHuntingEngine : IHuntingEngine
+{
+    public HuntingSnapshot Current { get; private set; } = HuntingSnapshot.Initial;
+
+    public event EventHandler<HuntingChangedEventArgs>? Changed;
+
+    public event EventHandler<HuntingCommandEventArgs>? CommandIssued
+    {
+        add { }
+        remove { }
+    }
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(HuntingSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new HuntingChangedEventArgs(previous, next, []));
+    }
+
+    public HuntingCommandResult Start() => HuntingCommandResult.Rejected("fake");
+
+    public HuntingCommandResult Pause() => HuntingCommandResult.Rejected("fake");
+
+    public HuntingCommandResult Resume() => HuntingCommandResult.Rejected("fake");
+
+    public Task<HuntingCommandResult> StopAsync(CancellationToken cancellationToken = default) => Task.FromResult(HuntingCommandResult.Rejected("fake"));
+}
+
+/// <summary>Clock that only moves when told to, and never fires timers.</summary>
+internal sealed class FrozenTimeProvider : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new NeverTimer();
+
+    private sealed class NeverTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }
 
 internal sealed class FakeActivityFeed(int capacity) : IActivityFeed

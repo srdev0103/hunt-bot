@@ -31,7 +31,9 @@ public sealed class MainWindowTests
                 new FakeMonsterDetector(),
                 new FakeMonsterTracker(),
                 new FakeDecisionAdvisor(),
+                new FakeHuntingEngine(),
                 new ImmediateUiDispatcher(),
+                new FrozenTimeProvider(),
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }));
 
             var window = new MainWindow(vm);

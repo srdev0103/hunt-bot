@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 6 (Decision Engine) complete
+## Current status: Phase 7 (Hunting Engine) complete
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -17,8 +17,12 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Memory collections (monster lists from memory) → game state monsters            | Done (`MemoryInspection:Collections`, `memlab array`) |
 | Phase 5: OpenCV detection (capture, template matching, world projection)        | Done (needs templates in `Detection:Templates`)      |
 | Phase 5: monster tracking (memory + visual fusion, identity, velocity)          | Done                                                 |
-| Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done (advisory on the dashboard until Phase 7)      |
-| Hunting state machine, Automation                                               | **Not implemented** (Phases 7–8)                     |
+| Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done                                                |
+| Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done (issues commands; nothing executes them yet) |
+| Automation (keyboard/mouse), Start/Pause/Resume/Stop buttons                    | **Not implemented** (Phase 8)                        |
+
+The dashboard shows the hunting state, kills and runtime. The control buttons stay disabled until Phase 8, where the
+specification integrates them with the Automation Engine.
 
 ### Decision rules
 
@@ -120,6 +124,10 @@ dotnet run --project src/LineageClassicHunter.App
 | `Decision:MaxTrackAgeSeconds` / `AllowVisualOnlyTargets` / `MinVisualConfidence` | `2` / `true` / `0.85` | Candidate validation |
 | `Decision:HealHpRatio` / `HealingCooldownSeconds` | `0.5` / `3`             | Healing rule                                           |
 | `Decision:RestHpRatio` / `RestMpRatio` / `RestUntilHpRatio` | `0.6` / `0.2` / `0.9` | Resting rule                                 |
+| `Hunting:TickIntervalMilliseconds`               | `200`                    | Decision step interval while hunting (50–5000)         |
+| `Hunting:GameUnavailableGraceSeconds`            | `5`                      | Tolerated game-state outage before Error               |
+| `Hunting:AutoRecover` / `ErrorRetryIntervalSeconds` / `MaxRecoveryAttempts` | `true` / `5` / `3` | Automatic recovery from Error |
+| `Hunting:PostKillRecoverySeconds`                | `1`                      | Recovery pause after a kill                            |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

@@ -6,6 +6,7 @@
     <Project Path="src/LineageClassicHunter.Decision/LineageClassicHunter.Decision.csproj" />
     <Project Path="src/LineageClassicHunter.Detection/LineageClassicHunter.Detection.csproj" />
     <Project Path="src/LineageClassicHunter.GameStateProvider/LineageClassicHunter.GameStateProvider.csproj" />
+    <Project Path="src/LineageClassicHunter.Hunting/LineageClassicHunter.Hunting.csproj" />
     <Project Path="src/LineageClassicHunter.Infrastructure.Hosting/LineageClassicHunter.Infrastructure.Hosting.csproj" />
     <Project Path="src/LineageClassicHunter.Infrastructure.Logging/LineageClassicHunter.Infrastructure.Logging.csproj" />
     <Project Path="src/LineageClassicHunter.MemoryInspection/LineageClassicHunter.MemoryInspection.csproj" />
@@ -19,6 +20,7 @@
     <Project Path="tests/LineageClassicHunter.Decision.Tests/LineageClassicHunter.Decision.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Detection.Tests/LineageClassicHunter.Detection.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.GameStateProvider.Tests/LineageClassicHunter.GameStateProvider.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.Hunting.Tests/LineageClassicHunter.Hunting.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Infrastructure.Hosting.Tests/LineageClassicHunter.Infrastructure.Hosting.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Infrastructure.Logging.Tests/LineageClassicHunter.Infrastructure.Logging.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.MemoryInspection.Tests/LineageClassicHunter.MemoryInspection.Tests.csproj" />

@@ -17,6 +17,7 @@ src/
   LineageClassicHunter.Detection               Module 5: GDI capture + OpenCV template matching + screen→world projection (Phase 5)
   LineageClassicHunter.Tracking                Module 6: identity/position/velocity tracking, memory + visual fusion (Phase 5)
   LineageClassicHunter.Decision                Module 7: rule-based target selection and action determination (Phase 6)
+  LineageClassicHunter.Hunting                 Module 8: hunting state machine, lifecycle, coordination, error recovery (Phase 7)
   LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker (references no solution project)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
@@ -31,6 +32,7 @@ tests/
   LineageClassicHunter.Tracking.Tests          Association, fusion, ageing, velocity, event-driven updates
   LineageClassicHunter.Decision.Tests          Every rule, scoring, switching/stuck scenarios, full hunt sequence, advisor
   LineageClassicHunter.Infrastructure.Hosting.Tests  PollingWorker lifecycle, error isolation, idempotent stop
+  LineageClassicHunter.Hunting.Tests           All 64 state pairs, lifecycle commands, coordination, kills, error recovery
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -65,7 +67,7 @@ tests/
 | 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`) |
 | 6 | Monster Tracking | `Tracking` | **Implemented** (`IMonsterTracker`) |
 | 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
-| 8 | Hunting Engine | `Hunting` | Provisional interface: `IHuntingEngine`; `HuntingState` enum (8 spec states) |
+| 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
 | 9 | Automation Engine | `Automation` | Provisional interface: `IInputController` |
 | 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
 | 11 | UI Dashboard | (App project) | **Basic dashboard implemented** |
@@ -188,6 +190,47 @@ maps have no distance.
 recommendation on the dashboard ("Current target … (advisory)"). It executes nothing; the Hunting Engine (Phase 7) will
 own the real decision loop and call `IDecisionEngine` directly.
 
+## Hunting Engine (Module 8)
+
+The Hunting Engine owns the hunting state machine (spec §7). Active states are **Searching, Targeting, Attacking,
+Recovery**. *Recovery* means post-combat recovery (post-kill pause, healing, resting); faults go to the separate *Error* state.
+
+**Permitted transitions** (everything else is rejected; all 64 pairs are tested). ➕ marks additions that fill gaps in spec §7.2:
+
+| From | To | When |
+|---|---|---|
+| Idle / Stopped ➕ | Searching | Start (Stopped → Searching allows a restart) |
+| Searching | Targeting | target acquired |
+| Searching | Recovery ➕ | healing / rest needed |
+| Targeting | Attacking | target within attack range |
+| Targeting | Searching ➕ | target lost |
+| Targeting | Recovery ➕ | healing needed while approaching |
+| Attacking | Recovery | target killed (post-kill pause) or healing needed |
+| Attacking | Targeting ➕ | target moved out of range / switched to a distant target |
+| Attacking | Searching ➕ | target vanished without a kill |
+| Recovery | Searching | recovered, nothing to fight |
+| Recovery | Targeting / Attacking ➕ | recovered while a target is engaged |
+| active | Paused | Pause (the state is remembered) |
+| Paused | the remembered state | Resume |
+| active, Paused, Error | Stopped | Stop |
+| active | Error | game unavailable beyond the grace period, player dead, or internal fault |
+| Error | Searching ➕ | automatic recovery (game back / fault retry), limited attempts |
+
+**Coordination.** Every tick (`TickIntervalMilliseconds`, via `PollingWorker`) the engine calls `IDecisionEngine` with its
+own `DecisionMemory` and maps the action to a state: UseHealing/Rest → Recovery, Search → Searching,
+Approach → Targeting, Attack → Attacking. Multi-step moves (Searching → Targeting → Attacking) are taken one validated step
+at a time and reported together. A **kill** is counted when the engaged target dies or vanishes while being attacked;
+`PostKillRecoverySeconds` of Recovery follow (healing is still allowed).
+
+**Output.** `CommandIssued` publishes `HuntingCommand`s: `Execute(action, target)` or `Halt` (on Pause, Stop and Error).
+Repeated identical commands are not re-issued. The Automation Engine (Phase 8) will execute them.
+
+**Error recovery.** Game unavailable during a hunt: wait `GameUnavailableGraceSeconds`, then Error; recovered automatically
+once the game is back. Internal fault: Error, retried after `ErrorRetryIntervalSeconds`. Player death: Error until the user
+acts. Automatic attempts are limited by `MaxRecoveryAttempts` (reset by a successful attack); when exhausted the session stops.
+
+**Statistics.** Kills, targets acquired, and active time (pauses and errors are excluded).
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -259,3 +302,8 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D32 | `IDecisionEngine` and `IDecisionAdvisor` added next to the spec's `ITargetSelector` | Action determination is a separate responsibility from target selection; the advisor makes rules visible before Phase 7 |
 | D33 | Default distance metric is Chebyshev | Tile-based movement where diagonal steps cost one move |
 | D34 | `PollingWorker` is composed by modules (not a base class) | Follows "prefer composition over inheritance" (CLAUDE.md §3) |
+| D35 | The spec's transition list is extended (➕ rows above) rather than changed | Every spec transition is kept; the additions cover target loss, mid-fight recovery, restart and automatic recovery |
+| D36 | "Recovery" = post-combat recovery; faults use "Error" | The spec's Attacking → Recovery → Searching cycle implies post-combat recovery |
+| D37 | Lifecycle commands return `HuntingCommandResult` instead of throwing | Invalid UI commands are normal user actions; they are rejected, logged, and change nothing |
+| D38 | The engine publishes `HuntingCommand`s but executes nothing | Execution and input belong to the Automation Engine (Phase 8) |
+| D39 | Dashboard Start/Pause/Resume/Stop stay disabled in Phase 7 | The spec places control integration in Phase 8 |

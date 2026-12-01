@@ -3,9 +3,10 @@ using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
-using LineageClassicHunter.Abstractions.Tracking;
+using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
+using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.Core.Configuration;
@@ -17,16 +18,15 @@ namespace LineageClassicHunter.App.ViewModels;
 /// Main dashboard view model. Observes application services only (never internal engine implementations).
 /// </summary>
 /// <remarks>
-/// Application status, game process/window status (Phase 2) and recent activity are live. Hunting status, current target,
-/// kill count and runtime are displayed as "not available" because the services that produce them
-/// (Hunting Engine, Phase 7; Monitoring, later phases) do not exist yet. Start / Pause / Resume / Stop
-/// are shown disabled until the Hunting and Automation engines are implemented (Phases 7–8).
+/// Every row is live. Start / Pause / Resume / Stop stay disabled until the Automation Engine (Phase 8), where the
+/// specification places their integration; until then a hunt is never started from the UI.
 /// </remarks>
 public sealed class DashboardViewModel : ObservableObject, IDisposable
 {
     public const string NotAvailableText = "—";
-    public const string HuntingNotAvailableText = "Not available";
-    public const string HuntingControlsUnavailableReason = "Hunting controls become available when the Hunting and Automation engines are implemented (Phases 7–8).";
+    public const string HuntingControlsUnavailableReason = "Hunting controls are integrated with the Automation Engine (Phase 8).";
+
+    private static readonly TimeSpan RuntimeRefreshInterval = TimeSpan.FromSeconds(1);
 
     private readonly IApplicationManager _applicationManager;
     private readonly IActivityFeed _activityFeed;
@@ -37,7 +37,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IMonsterDetector _detector;
     private readonly IMonsterTracker _tracker;
     private readonly IDecisionAdvisor _decisionAdvisor;
+    private readonly IHuntingEngine _hunting;
     private readonly IUiDispatcher _dispatcher;
+    private readonly TimeProvider _timeProvider;
+    private readonly ITimer _runtimeTimer;
     private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
     private ApplicationState _applicationState;
     private GameProcessSnapshot _gameProcess;
@@ -47,6 +50,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private DetectionSnapshot _detection;
     private TrackingSnapshot _tracking;
     private DecisionSnapshot _decision;
+    private HuntingSnapshot _huntingSnapshot;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -59,11 +63,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IMonsterDetector detector,
         IMonsterTracker tracker,
         IDecisionAdvisor decisionAdvisor,
+        IHuntingEngine hunting,
         IUiDispatcher dispatcher,
+        TimeProvider timeProvider,
         IOptions<ApplicationSettings> settings)
     {
-        ArgumentNullException.ThrowIfNull(decisionAdvisor);
-        _decisionAdvisor = decisionAdvisor;
         ArgumentNullException.ThrowIfNull(applicationManager);
         ArgumentNullException.ThrowIfNull(activityFeed);
         ArgumentNullException.ThrowIfNull(processMonitor);
@@ -72,11 +76,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(gameStateProvider);
         ArgumentNullException.ThrowIfNull(detector);
         ArgumentNullException.ThrowIfNull(tracker);
+        ArgumentNullException.ThrowIfNull(decisionAdvisor);
+        ArgumentNullException.ThrowIfNull(hunting);
         ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(settings);
-
-        _detector = detector;
-        _tracker = tracker;
 
         _applicationManager = applicationManager;
         _activityFeed = activityFeed;
@@ -84,11 +88,16 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _windowTracker = windowTracker;
         _memoryInspector = memoryInspector;
         _gameStateProvider = gameStateProvider;
+        _detector = detector;
+        _tracker = tracker;
+        _decisionAdvisor = decisionAdvisor;
+        _hunting = hunting;
         _dispatcher = dispatcher;
+        _timeProvider = timeProvider;
         Title = settings.Value.Title;
         MaxActivityEntries = activityFeed.Capacity;
 
-        // Subscribe before taking the snapshot so no entry is lost; entries that arrive in
+        // Subscribe before taking the snapshots so no change is lost; activity entries that arrive in
         // between are recognised (by reference) and not added twice.
         _applicationManager.StateChanged += OnApplicationStateChanged;
         _activityFeed.EntryAdded += OnActivityEntryAdded;
@@ -99,20 +108,25 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _detector.Changed += OnDetectionChanged;
         _tracker.Changed += OnTrackingChanged;
         _decisionAdvisor.Changed += OnDecisionChanged;
-        _decision = decisionAdvisor.Current;
-        _detection = detector.Current;
-        _tracking = tracker.Current;
+        _hunting.Changed += OnHuntingChanged;
 
         _applicationState = applicationManager.State;
         _gameProcess = processMonitor.Current;
         _gameWindow = windowTracker.Current;
         _memory = memoryInspector.Current;
         _gameState = gameStateProvider.Current;
+        _detection = detector.Current;
+        _tracking = tracker.Current;
+        _decision = decisionAdvisor.Current;
+        _huntingSnapshot = hunting.Current;
         foreach (var entry in activityFeed.GetRecent())
         {
             _snapshotEntries.Add(entry);
             RecentActivity.Insert(0, entry);
         }
+
+        // The runtime clock advances without hunting events, so refresh it once per second while hunting.
+        _runtimeTimer = timeProvider.CreateTimer(_ => OnRuntimeTick(), null, RuntimeRefreshInterval, RuntimeRefreshInterval);
     }
 
     public string Title { get; }
@@ -136,7 +150,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string ApplicationStatusText => ApplicationState.ToString();
 
-    // ---- Phase 2: Windows Integration status ----
+    // ---- Phase 2: Windows Integration ----
     public GameProcessSnapshot GameProcess
     {
         get => _gameProcess;
@@ -165,7 +179,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string GameWindowText => GameStatusFormatter.FormatWindow(GameWindow);
 
-    // ---- Phase 3: Memory Inspection status ----
+    // ---- Phase 3: Memory Inspection ----
     public MemoryInspectionSnapshot Memory
     {
         get => _memory;
@@ -196,31 +210,45 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string GameStateText => GameStatusFormatter.FormatGameState(GameState);
 
-    // ---- Phase 5: detection and tracking ----
-    public string MonstersText => GameStatusFormatter.FormatTracking(_tracking);
-
-    public string DetectionText => GameStatusFormatter.FormatDetection(_detection);
-
     /// <summary>Validation issues, one per line (shown as a tooltip).</summary>
     public string? GameStateIssuesText => GameState.Issues.Count == 0
         ? null
         : string.Join(Environment.NewLine, GameState.Issues.Select(i => $"{i.Severity}: {i.Subject}: {i.Message}"));
 
-    // ---- Phase 1: not yet backed by a service (see class remarks). ----
-    public string HuntingStatusText => HuntingNotAvailableText;
+    // ---- Phase 5: detection and tracking ----
+    public string MonstersText => GameStatusFormatter.FormatTracking(_tracking);
 
-    /// <summary>Phase 6: the decision engine's recommended target and action (advisory until Phase 7).</summary>
-    public string CurrentTargetText => GameStatusFormatter.FormatDecision(_decision);
+    public string DetectionText => GameStatusFormatter.FormatDetection(_detection);
 
-    public string? DecisionDetailText => GameStatusFormatter.FormatDecisionDetail(_decision);
+    // ---- Phase 6–7: decision and hunting ----
+    public HuntingSnapshot Hunting => _huntingSnapshot;
 
-    public string KillCountText => NotAvailableText;
+    public string HuntingStatusText => GameStatusFormatter.FormatHunting(_huntingSnapshot);
 
-    public string RuntimeDurationText => NotAvailableText;
+    public string HuntingReasonText => _huntingSnapshot.Reason;
+
+    /// <summary>The hunting engine's target while a hunt runs; otherwise the decision advisor's recommendation.</summary>
+    public string CurrentTargetText => IsHuntInProgress
+        ? GameStatusFormatter.FormatHuntingTarget(_huntingSnapshot)
+        : GameStatusFormatter.FormatDecision(_decision);
+
+    public string? DecisionDetailText => IsHuntInProgress
+        ? _huntingSnapshot.Reason
+        : GameStatusFormatter.FormatDecisionDetail(_decision);
+
+    public string KillCountText => _huntingSnapshot.Statistics.StartedAt is null
+        ? NotAvailableText
+        : _huntingSnapshot.Statistics.Kills.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public string RuntimeDurationText => _huntingSnapshot.Statistics.StartedAt is null
+        ? NotAvailableText
+        : GameStatusFormatter.FormatDuration(_huntingSnapshot.Statistics.ActiveTimeAt(_timeProvider.GetUtcNow()));
 
     public bool AreHuntingControlsEnabled => false;
 
     public string HuntingControlsToolTip => HuntingControlsUnavailableReason;
+
+    private bool IsHuntInProgress => _huntingSnapshot.IsActive || _huntingSnapshot.State == HuntingState.Paused;
 
     public void Dispose()
     {
@@ -230,6 +258,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _runtimeTimer.Dispose();
         _applicationManager.StateChanged -= OnApplicationStateChanged;
         _activityFeed.EntryAdded -= OnActivityEntryAdded;
         _processMonitor.Changed -= OnGameProcessChanged;
@@ -239,7 +268,29 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _detector.Changed -= OnDetectionChanged;
         _tracker.Changed -= OnTrackingChanged;
         _decisionAdvisor.Changed -= OnDecisionChanged;
+        _hunting.Changed -= OnHuntingChanged;
     }
+
+    private void OnRuntimeTick()
+    {
+        if (!_disposed && _huntingSnapshot.IsActive)
+        {
+            _dispatcher.Post(() => OnPropertyChanged(nameof(RuntimeDurationText)));
+        }
+    }
+
+    private void OnHuntingChanged(object? sender, HuntingChangedEventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            _huntingSnapshot = e.Current;
+            OnPropertyChanged(nameof(Hunting));
+            OnPropertyChanged(nameof(HuntingStatusText));
+            OnPropertyChanged(nameof(HuntingReasonText));
+            OnPropertyChanged(nameof(CurrentTargetText));
+            OnPropertyChanged(nameof(DecisionDetailText));
+            OnPropertyChanged(nameof(KillCountText));
+            OnPropertyChanged(nameof(RuntimeDurationText));
+        });
 
     private void OnDecisionChanged(object? sender, DecisionChangedEventArgs e) =>
         _dispatcher.Post(() =>

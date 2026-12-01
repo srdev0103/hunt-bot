@@ -2,6 +2,7 @@ using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -24,6 +25,8 @@ public sealed class DashboardViewModelTests
     private readonly FakeMonsterDetector _detector = new();
     private readonly FakeMonsterTracker _tracker = new();
     private readonly FakeDecisionAdvisor _decision = new();
+    private readonly FakeHuntingEngine _hunting = new();
+    private readonly FrozenTimeProvider _time = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -36,8 +39,44 @@ public sealed class DashboardViewModelTests
             _detector,
             _tracker,
             _decision,
+            _hunting,
             dispatcher ?? new ImmediateUiDispatcher(),
+            _time,
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
+
+    [Fact]
+    public void Hunting_ShowsStateKillsRuntime_AndTheHuntTargetWhileRunning()
+    {
+        using var vm = Create();
+        Assert.Equal("Idle", vm.HuntingStatusText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.KillCountText);
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.RuntimeDurationText);
+
+        var orc = new TrackedMonster(7, 107, "Orc", new WorldPosition(1, 1), WorldVelocity.Zero, 1, true, TrackSources.GameState, _time.Now, _time.Now, 0, 1);
+        var started = _time.Now;
+        _hunting.Publish(HuntingSnapshot.Initial with
+        {
+            Sequence = 1,
+            State = HuntingState.Attacking,
+            Target = orc,
+            LastCommand = new HuntingCommand(HuntingCommandKind.Execute, DecisionAction.Attack, orc, "in range", started),
+            Reason = "Target in attack range.",
+            Statistics = new HuntingStatistics(started, 3, 4, TimeSpan.FromSeconds(50), started),
+        });
+        _time.Now = started.AddSeconds(25);
+
+        Assert.Equal("Attacking", vm.HuntingStatusText);
+        Assert.Equal("3", vm.KillCountText);
+        Assert.Equal("1:15", vm.RuntimeDurationText);
+        Assert.Equal("Orc #7 · Attack", vm.CurrentTargetText); // The hunt's target replaces the advisory one.
+        Assert.Equal("Target in attack range.", vm.HuntingReasonText);
+
+        _hunting.Publish(_hunting.Current with { State = HuntingState.Paused, ResumeState = HuntingState.Attacking });
+        Assert.Equal("Paused (was Attacking)", vm.HuntingStatusText);
+
+        _hunting.Publish(_hunting.Current with { State = HuntingState.Error, ErrorKind = HuntingErrorKind.PlayerDead, Reason = "The player died." });
+        Assert.Equal("Error (PlayerDead): The player died.", vm.HuntingStatusText);
+    }
 
     [Fact]
     public void GameStatus_InitiallyChecking_ThenFollowsWindowsIntegration()
@@ -229,7 +268,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_windowTracker.HasSubscribers);
         Assert.True(_memoryInspector.HasSubscribers);
         Assert.True(_gameState.HasSubscribers);
-        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers);
+        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers && _decision.HasSubscribers && _hunting.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -240,15 +279,15 @@ public sealed class DashboardViewModelTests
         Assert.False(_windowTracker.HasSubscribers);
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
-        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers);
+        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers || _hunting.HasSubscribers);
     }
 
     [Fact]
-    public void Phase1_HuntingInformationIsNotAvailable_AndControlsAreDisabled()
+    public void BeforeAnyHunt_NoStatistics_AndControlsStayDisabledUntilPhase8()
     {
         using var vm = Create();
 
-        Assert.Equal(DashboardViewModel.HuntingNotAvailableText, vm.HuntingStatusText);
+        Assert.Equal("Idle", vm.HuntingStatusText);
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.CurrentTargetText);
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.KillCountText);
         Assert.Equal(DashboardViewModel.NotAvailableText, vm.RuntimeDurationText);

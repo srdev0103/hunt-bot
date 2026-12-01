@@ -5,6 +5,7 @@ using LineageClassicHunter.Core.Application;
 using LineageClassicHunter.Decision.DependencyInjection;
 using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.DependencyInjection;
+using LineageClassicHunter.Hunting.DependencyInjection;
 using LineageClassicHunter.Tracking.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
@@ -63,6 +64,7 @@ public sealed class ModuleContractTests
         "IMonsterDetector", // Phase 5
         "IMonsterTracker", // Phase 5
         "ITargetSelector", // Phase 6
+        "IHuntingEngine", // Phase 7
     ];
 
     /// <summary>
@@ -87,6 +89,7 @@ public sealed class ModuleContractTests
                 typeof(DetectionServiceCollectionExtensions).Assembly,
                 typeof(TrackingServiceCollectionExtensions).Assembly,
                 typeof(DecisionServiceCollectionExtensions).Assembly,
+                typeof(HuntingServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

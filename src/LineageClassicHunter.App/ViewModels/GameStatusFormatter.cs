@@ -1,6 +1,7 @@
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -116,6 +117,32 @@ public static class GameStatusFormatter
             _ => $"Detection: {detection.Status}. {detection.Detail}",
         };
     }
+
+    public static string FormatHunting(HuntingSnapshot hunting)
+    {
+        ArgumentNullException.ThrowIfNull(hunting);
+
+        return hunting.State switch
+        {
+            HuntingState.Paused => $"Paused (was {hunting.ResumeState})",
+            HuntingState.Error => $"Error ({hunting.ErrorKind}): {hunting.Reason}",
+            HuntingState.Stopped when hunting.Reason.StartsWith("Stopped:", StringComparison.Ordinal) => hunting.Reason,
+            _ => hunting.State.ToString(),
+        };
+    }
+
+    public static string FormatHuntingTarget(HuntingSnapshot hunting)
+    {
+        ArgumentNullException.ThrowIfNull(hunting);
+
+        var action = hunting.LastCommand is { Kind: HuntingCommandKind.Execute } command ? command.Action.ToString() : "Halt";
+        return hunting.Target is { } target
+            ? $"{target.Name ?? "Monster"} #{target.TrackId}{Separator}{action}"
+            : action;
+    }
+
+    public static string FormatDuration(TimeSpan duration) =>
+        duration.ToString(duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Short recommendation for the "Current target" row (advisory until the Hunting Engine exists).</summary>
     public static string FormatDecision(DecisionSnapshot decision)

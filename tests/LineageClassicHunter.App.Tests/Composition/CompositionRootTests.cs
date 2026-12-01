@@ -95,7 +95,7 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
-        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine"], modules);
+        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
         Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
         Assert.Equal(GameStateStatus.Unavailable, provider.GetRequiredService<IGameStateProvider>().Refresh().Status);
@@ -117,6 +117,29 @@ public sealed class CompositionRootTests : IDisposable
         var decision = provider.GetRequiredService<Abstractions.Decision.IDecisionAdvisor>().Evaluate().Result!;
         Assert.Contains(decision.Action, new[] { Abstractions.Decision.DecisionAction.Approach, Abstractions.Decision.DecisionAction.Attack });
         Assert.Contains(tracking.Monsters, m => m.TrackId == decision.Target!.TrackId);
+    }
+
+    [Fact]
+    public async Task SimulatedWorld_HuntingEngineRunsTheFullPipeline()
+    {
+        using var provider = BuildProvider(InMemory(("GameState:DataSource", "Simulation"), ("Hunting:TickIntervalMilliseconds", "50")));
+        var gameState = provider.GetRequiredService<IGameStateProvider>();
+        var tracker = provider.GetRequiredService<Abstractions.Tracking.IMonsterTracker>();
+        var hunting = provider.GetRequiredService<Abstractions.Hunting.IHuntingEngine>();
+        gameState.Refresh();
+        tracker.Update();
+
+        Assert.True(hunting.Start().Accepted);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (hunting.Current.State is not (Abstractions.Hunting.HuntingState.Targeting or Abstractions.Hunting.HuntingState.Attacking))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Hunting stayed {hunting.Current.State}: {hunting.Current.Reason}");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        Assert.NotNull(hunting.Current.Target);
+        Assert.Equal(Abstractions.Hunting.HuntingCommandKind.Execute, hunting.Current.LastCommand!.Kind);
+        Assert.True((await hunting.StopAsync(TestContext.Current.CancellationToken)).Accepted);
     }
 
     [Fact]
