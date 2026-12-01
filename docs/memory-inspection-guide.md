@@ -142,6 +142,47 @@ In `src/LineageClassicHunter.App/appsettings.json`:
 Min/Max act as a **sanity check**: when a game update breaks a path, values become garbage, the field turns
 `OutOfRange`, and the dashboard shows fewer valid fields.
 
+### Step 7: Monster lists (collections)
+
+Games keep objects such as monsters in a **table**: usually an array of pointers to object structures (sometimes
+the structures themselves, back to back), plus an element count nearby.
+
+1. Find one monster's structure with steps 1–3 (scan its HP, then `pointers` on that address). The pointer you
+   find often sits inside the table.
+2. Walk the suspected table and compare the elements:
+   ```
+   memlab> array 1F2A0001000 20 ptr 8       # 20 entries, pointer table, stride 8, show 8 int/float slots each
+   ```
+   Columns that look like coordinates (floats near the player's X/Y) and IDs (distinct integers) reveal the offsets.
+3. Find the count: `scan i32 <number of monsters nearby>`, then `next` as monsters appear and disappear.
+4. Configure the collection. With the name **`Monsters`** and the field names below, it feeds the game state:
+   ```json
+   "Collections": [
+     {
+       "Name": "Monsters",
+       "Layout": "PointerArray",
+       "BasePath": "Game.exe+1A2B3C, 10, 0",
+       "CountPath": "Game.exe+1A2B3C, 18",
+       "CountType": "Int32",
+       "MaxCount": 256,
+       "Fields": [
+         { "Name": "Id",   "Offset": "0",  "Type": "UInt32" },
+         { "Name": "X",    "Offset": "10", "Type": "Float" },
+         { "Name": "Y",    "Offset": "14", "Type": "Float" },
+         { "Name": "Hp",   "Offset": "20", "Type": "Int32", "Min": 0 },
+         { "Name": "MaxHp","Offset": "24", "Type": "Int32", "Min": 1 },
+         { "Name": "Name", "Offset": "30", "Type": "Utf16String", "Length": 16 }
+       ]
+     }
+   ]
+   ```
+   `BasePath` points at the **first table entry** (note the trailing `, 0`: follow the pointer to the table, offset 0).
+   Offsets are hexadecimal. The table is read in one call and each structure in one call. Null entries (free slots)
+   are skipped, counts above `MaxCount` are truncated, and unreadable elements are counted rather than failing the whole list.
+
+   Monster field names understood by the game state: `Id` (optional; the element address is used otherwise),
+   `X`, `Y` (required), `Name`, `MapId`, `Hp` + `MaxHp` or `HpPercent`.
+
 Field **names** matter: names from the game-state convention (`Player.Hp`, `Player.MaxHp`, `Player.Mp`,
 `Player.MaxMp`, `Player.Level`, `Player.Name`, `Player.X`, `Player.Y`, `Player.MapId`) are picked up by the Game State
 Provider (Phase 4) and become part of the validated game state. Any other name is kept for analysis only.

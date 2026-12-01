@@ -87,6 +87,66 @@ internal sealed class MemoryDataProvider : IMemoryDataProvider
             Position = x is { } px && y is { } py ? new WorldPosition(px, py, mapId) : null,
         };
 
-        return new GameStateContribution(Name, Kind, true, null, player, null, warnings, null);
+        var monsters = MapMonsters(snapshot.FindCollection(GameStateFieldNames.MonstersCollection), warnings);
+        return new GameStateContribution(Name, Kind, true, null, player, monsters, warnings, null);
+    }
+
+    /// <summary>
+    /// Maps the Monsters collection. Returns null (not supplied) when the collection is absent or unreadable,
+    /// so a lower-priority provider can still supply monsters.
+    /// </summary>
+    private static List<MonsterState>? MapMonsters(MemoryCollectionReading? collection, List<StateValidationIssue> warnings)
+    {
+        if (collection is null)
+        {
+            return null;
+        }
+
+        if (!collection.IsValid)
+        {
+            warnings.Add(new StateValidationIssue(ValidationSeverity.Warning, GameStateFieldNames.MonstersCollection, $"Memory collection is {collection.Status}: {collection.Detail}"));
+            return null;
+        }
+
+        var monsters = new List<MonsterState>(collection.Items.Count);
+        var rejected = 0;
+        foreach (var item in collection.Items)
+        {
+            double? Number(string name) => item.Find(name) is { IsValid: true, NumericValue: { } v } ? v : null;
+
+            if (Number(MonsterFieldNames.X) is not { } x || Number(MonsterFieldNames.Y) is not { } y)
+            {
+                rejected++;
+                continue;
+            }
+
+            var id = Number(MonsterFieldNames.Id) is { } rawId && rawId is >= long.MinValue and <= long.MaxValue
+                ? (long)rawId
+                : unchecked((long)item.Address);
+            var mapId = Number(MonsterFieldNames.MapId) is { } map && map is >= int.MinValue and <= int.MaxValue ? (int?)map : null;
+
+            double? hpRatio = Number(MonsterFieldNames.HpPercent) is { } percent
+                ? percent / 100
+                : Number(MonsterFieldNames.Hp) is { } hp && Number(MonsterFieldNames.MaxHp) is { } maxHp && maxHp > 0
+                    ? hp / maxHp
+                    : null;
+
+            monsters.Add(new MonsterState(
+                id,
+                item.Find(MonsterFieldNames.Name) is { IsValid: true, Value: string name } ? name : null,
+                new WorldPosition(x, y, mapId),
+                hpRatio,
+                IsAlive: hpRatio is null or > 0));
+        }
+
+        if (rejected > 0)
+        {
+            warnings.Add(new StateValidationIssue(
+                ValidationSeverity.Warning,
+                GameStateFieldNames.MonstersCollection,
+                string.Create(CultureInfo.InvariantCulture, $"{rejected} monster entr{(rejected == 1 ? "y" : "ies")} skipped: X/Y missing or invalid.")));
+        }
+
+        return monsters;
     }
 }

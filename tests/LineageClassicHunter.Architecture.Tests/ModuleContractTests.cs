@@ -2,7 +2,9 @@ using System.Reflection;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Core.Application;
+using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.DependencyInjection;
+using LineageClassicHunter.Tracking.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
@@ -57,6 +59,8 @@ public sealed class ModuleContractTests
         "IWindowTracker",  // Phase 2
         "IMemoryInspector", // Phase 3
         "IGameStateProvider", // Phase 4
+        "IMonsterDetector", // Phase 5
+        "IMonsterTracker", // Phase 5
     ];
 
     /// <summary>
@@ -78,6 +82,8 @@ public sealed class ModuleContractTests
                 typeof(WindowsIntegrationServiceCollectionExtensions).Assembly,
                 typeof(MemoryInspectionServiceCollectionExtensions).Assembly,
                 typeof(GameStateServiceCollectionExtensions).Assembly,
+                typeof(DetectionServiceCollectionExtensions).Assembly,
+                typeof(TrackingServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

@@ -1,5 +1,7 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -133,6 +135,42 @@ internal sealed class FakeGameStateProvider : IGameStateProvider
     }
 
     public GameState Refresh() => Current;
+}
+
+internal sealed class FakeMonsterDetector : IMonsterDetector
+{
+    public DetectionSnapshot Current { get; private set; } = DetectionSnapshot.Initial;
+
+    public event EventHandler<DetectionChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(DetectionSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new DetectionChangedEventArgs(previous, next));
+    }
+
+    public DetectionSnapshot Detect() => Current;
+}
+
+internal sealed class FakeMonsterTracker : IMonsterTracker
+{
+    public TrackingSnapshot Current { get; private set; } = TrackingSnapshot.Initial;
+
+    public event EventHandler<TrackingChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(TrackingSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new TrackingChangedEventArgs(previous, next));
+    }
+
+    public TrackingSnapshot Update() => Current;
 }
 
 internal sealed class FakeActivityFeed(int capacity) : IActivityFeed

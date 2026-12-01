@@ -63,6 +63,15 @@ internal sealed class FakeMemoryInspector : IMemoryInspector
     public void SetAttached(params MemoryFieldReading[] fields) =>
         Current = new MemoryInspectionSnapshot(MemoryInspectionStatus.Attached, 100, ProcessBitness.Bit32, fields, null);
 
+    public void SetAttachedWithMonsters(MemoryCollectionReading monsters) =>
+        Current = new MemoryInspectionSnapshot(MemoryInspectionStatus.Attached, 100, ProcessBitness.Bit32, [], null) { Collections = [monsters] };
+
+    public static MemoryCollectionItem Monster(int index, params MemoryFieldReading[] fields) =>
+        new(index, 0x5000 + (ulong)(index * 0x100), fields);
+
+    public static MemoryCollectionReading Collection(params MemoryCollectionItem[] items) =>
+        new(GameStateFieldNames.MonstersCollection, MemoryFieldStatus.Valid, 0x4000, items.Length, items, 0, null);
+
     public MemoryInspectionSnapshot Refresh() => Current;
 
     public static MemoryFieldReading Valid(string name, object value, MemoryValueType type = MemoryValueType.Int32) =>

@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -31,6 +33,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IWindowTracker _windowTracker;
     private readonly IMemoryInspector _memoryInspector;
     private readonly IGameStateProvider _gameStateProvider;
+    private readonly IMonsterDetector _detector;
+    private readonly IMonsterTracker _tracker;
     private readonly IUiDispatcher _dispatcher;
     private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
     private ApplicationState _applicationState;
@@ -38,6 +42,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private GameWindowSnapshot _gameWindow;
     private MemoryInspectionSnapshot _memory;
     private GameState _gameState;
+    private DetectionSnapshot _detection;
+    private TrackingSnapshot _tracking;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -47,6 +53,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IWindowTracker windowTracker,
         IMemoryInspector memoryInspector,
         IGameStateProvider gameStateProvider,
+        IMonsterDetector detector,
+        IMonsterTracker tracker,
         IUiDispatcher dispatcher,
         IOptions<ApplicationSettings> settings)
     {
@@ -56,8 +64,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(windowTracker);
         ArgumentNullException.ThrowIfNull(memoryInspector);
         ArgumentNullException.ThrowIfNull(gameStateProvider);
+        ArgumentNullException.ThrowIfNull(detector);
+        ArgumentNullException.ThrowIfNull(tracker);
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(settings);
+
+        _detector = detector;
+        _tracker = tracker;
 
         _applicationManager = applicationManager;
         _activityFeed = activityFeed;
@@ -77,6 +90,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _windowTracker.Changed += OnGameWindowChanged;
         _memoryInspector.Changed += OnMemoryChanged;
         _gameStateProvider.Changed += OnGameStateChanged;
+        _detector.Changed += OnDetectionChanged;
+        _tracker.Changed += OnTrackingChanged;
+        _detection = detector.Current;
+        _tracking = tracker.Current;
 
         _applicationState = applicationManager.State;
         _gameProcess = processMonitor.Current;
@@ -171,6 +188,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string GameStateText => GameStatusFormatter.FormatGameState(GameState);
 
+    // ---- Phase 5: detection and tracking ----
+    public string MonstersText => GameStatusFormatter.FormatTracking(_tracking);
+
+    public string DetectionText => GameStatusFormatter.FormatDetection(_detection);
+
     /// <summary>Validation issues, one per line (shown as a tooltip).</summary>
     public string? GameStateIssuesText => GameState.Issues.Count == 0
         ? null
@@ -203,7 +225,23 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _windowTracker.Changed -= OnGameWindowChanged;
         _memoryInspector.Changed -= OnMemoryChanged;
         _gameStateProvider.Changed -= OnGameStateChanged;
+        _detector.Changed -= OnDetectionChanged;
+        _tracker.Changed -= OnTrackingChanged;
     }
+
+    private void OnDetectionChanged(object? sender, DetectionChangedEventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            _detection = e.Current;
+            OnPropertyChanged(nameof(DetectionText));
+        });
+
+    private void OnTrackingChanged(object? sender, TrackingChangedEventArgs e) =>
+        _dispatcher.Post(() =>
+        {
+            _tracking = e.Current;
+            OnPropertyChanged(nameof(MonstersText));
+        });
 
     private void OnGameStateChanged(object? sender, GameStateChangedEventArgs e) =>
         _dispatcher.Post(() => GameState = e.Current);

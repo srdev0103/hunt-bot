@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 4 (Game State Foundation) complete
+## Current status: Phase 5 (Detection & Tracking) complete
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -14,7 +14,21 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 3: memory analytics (value/next scan, signatures, pointers, snap/diff)    | Done (`memlab.exe`)                                  |
 | Phase 4: centralized game state (providers, merge, validation, status)          | Done                                                 |
 | Phase 4: mock data provider (deterministic simulation)                          | Done (opt-in: `GameState:DataSource = Simulation`)   |
-| Detection, Tracking, Decision, Hunting, Automation                              | **Not implemented** (Phases 5–8)                     |
+| Memory collections (monster lists from memory) → game state monsters            | Done (`MemoryInspection:Collections`, `memlab array`) |
+| Phase 5: OpenCV detection (capture, template matching, world projection)        | Done (needs templates in `Detection:Templates`)      |
+| Phase 5: monster tracking (memory + visual fusion, identity, velocity)          | Done                                                 |
+| Decision, Hunting, Automation                                                   | **Not implemented** (Phases 6–8)                     |
+
+### Visual detection (optional, supplementary)
+
+Crop monster sprites from screenshots into PNG files (e.g. `templates/orc.png`, next to the executable), then:
+
+```json
+"Detection": { "Templates": [ { "Label": "Orc", "Path": "templates/orc.png", "Threshold": 0.85 } ] }
+```
+
+Use the monster's in-game name as the label so tracking can match detections with memory monsters. Calibrate
+`Detection:Projection` (tile size, player screen point) by comparing a detection with that monster's memory position.
 
 ### From memory fields to game state
 
@@ -71,6 +85,14 @@ dotnet run --project src/LineageClassicHunter.App
 | `GameState:DataSource`                           | `Live`                   | `Live` (game) or `Simulation` (mock world)             |
 | `GameState:PollingIntervalMilliseconds`          | `200`                    | State rebuild interval (50–10000)                      |
 | `GameState:SimulatedMonsterCount` / `SimulationSeed` | `5` / `1`            | Simulation only                                        |
+| `MemoryInspection:Collections`                   | `[]`                     | Tables of structures (see the memory guide, step 7)    |
+| `Detection:Enabled` / `PollingIntervalMilliseconds` | `true` / `300`        | Visual detection on/off and interval                   |
+| `Detection:RequireForegroundWindow`              | `true`                   | Capture only while the game is in front                |
+| `Detection:Templates`                            | `[]`                     | `{ Label, Path, Threshold }` per monster sprite        |
+| `Detection:Projection`                           | Isometric 64×32          | Screen→world mapping (`Mode`, `TileWidth`, `TileHeight`, `PlayerScreenX/Y`, `FootRatio`) |
+| `Tracking:GateDistance` / `MaxMissedFrames`      | `2.0` / `3`              | Association distance / visual track lifetime           |
+| `Tracking:VelocitySmoothing`                     | `0.5`                    | Velocity smoothing factor (0–1]                        |
+| `Tracking:RequireLabelMatch` / `IncludeVisualOnlyTracks` | `true` / `true`  | Association rules                                      |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

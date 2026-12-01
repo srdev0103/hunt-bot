@@ -14,6 +14,8 @@ src/
   LineageClassicHunter.WindowsIntegration      Module 2: process monitor, window tracker, Win32 interop (Phase 2)
   LineageClassicHunter.MemoryInspection        Module 3: read-only memory sessions, field reader, scanner (Phase 3)
   LineageClassicHunter.GameStateProvider       Module 4: data providers, merge, validation, centralized state (Phase 4)
+  LineageClassicHunter.Detection               Module 5: GDI capture + OpenCV template matching + screen→world projection (Phase 5)
+  LineageClassicHunter.Tracking                Module 6: identity/position/velocity tracking, memory + visual fusion (Phase 5)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
   LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
@@ -23,6 +25,8 @@ tests/
   LineageClassicHunter.WindowsIntegration.Tests Unit tests (fake native layer) + real-OS integration tests
   LineageClassicHunter.MemoryInspection.Tests  Simulated address space + real-process memory tests
   LineageClassicHunter.GameStateProvider.Tests Providers, merge/validation rules, manager, simulation, registration
+  LineageClassicHunter.Detection.Tests         Synthetic scenes (OpenCV-drawn sprites), projection, real GDI capture
+  LineageClassicHunter.Tracking.Tests          Association, fusion, ageing, velocity, event-driven updates
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -53,8 +57,8 @@ tests/
 | 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`) |
 | 3 | Memory Inspection | `MemoryInspection` | **Implemented** (`IMemoryInspector`, `IProcessMemoryProvider`, `IMemoryDataReader`, `IMemoryScanner`); see [memory-inspection-guide.md](memory-inspection-guide.md) |
 | 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`) |
-| 5 | Detection Engine | `Detection` | Provisional interface: `IMonsterDetector` |
-| 6 | Monster Tracking | `Tracking` | Provisional interface: `IMonsterTracker` |
+| 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`) |
+| 6 | Monster Tracking | `Tracking` | **Implemented** (`IMonsterTracker`) |
 | 7 | Decision Engine | `Decision` | Provisional interface: `ITargetSelector` |
 | 8 | Hunting Engine | `Hunting` | Provisional interface: `IHuntingEngine`; `HuntingState` enum (8 spec states) |
 | 9 | Automation Engine | `Automation` | Provisional interface: `IInputController` |
@@ -118,6 +122,31 @@ SimulatedGameDataProvider (only when DataSource = Simulation) ──────
   A provider that throws is isolated and reported; the others still contribute.
 - **Simulation**: a deterministic world (function of elapsed time and seed) for developing Phases 6–8 without the game.
 
+## Detection and Tracking (Modules 5–6)
+
+```
+IWindowTracker ─(client area)─► GdiScreenCapture ─► frame ─► TemplateMatcher ─► matches
+IGameStateProvider ─(player position)──────────────────────► ScreenToWorldProjection ─► DetectionSnapshot
+                                                                                           │
+IGameStateProvider.Monsters (memory: stable IDs) ──► MonsterTracker ◄──────────────────────┘
+                                                         └─► TrackingSnapshot (TrackedMonster: id, position, velocity, sources)
+```
+
+- **Capture** copies the game's client area from the desktop DC (BitBlt + GetDIBits). That works for DirectX games but sees
+  only what is visible, so by default detection runs only while the game window is in the foreground.
+- **Template matching**: `TM_CCOEFF_NORMED` per template; peaks above the threshold are taken one at a time with
+  their neighbourhood suppressed; non-maximum suppression across templates.
+- **Projection**: the box's "feet" point relative to the player's screen point → isometric (or linear) tile offset → world position.
+- **Tracking**: game-state monsters are matched by ID (authoritative: removed as soon as the game state drops them).
+  Detections are associated greedily by distance within `GateDistance` (deterministic tie-breaking). A detection only
+  *confirms* a game-state track; it moves visual-only tracks, which age out after `MaxMissedFrames`.
+  Event-driven: the tracker updates whenever the game state or detections change, so it has no polling loop.
+
+**Why visual detections join at Tracking, not in the Game State Provider:** projection needs the player position
+from the game state. Feeding detections back into the game state as an `IScreenAnalysisDataProvider` would create a
+dependency cycle. The spec's data flow (Detection → Tracking ← Game State) is followed instead;
+`IScreenAnalysisDataProvider` remains available for non-circular screen data (e.g. reading the HP bar).
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -178,4 +207,10 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D21 | Memory fields map to game state by naming convention (`GameStateFieldNames`) | No second mapping file to maintain; analysis-only fields simply use other names |
 | D22 | Providers are pulled (`Collect`) by a polling manager, not pushed | One deterministic merge per tick; the providers stay trivial snapshots of upstream modules |
 | D23 | The data source (Live / Simulation) is chosen at composition time | Live and simulated providers are never mixed in one state |
-| D24 | The polling loop is now duplicated in three modules | Recommended refactor: a shared hosting utility project; needs approval because modules currently depend only on Abstractions |
+| D24 | The polling loop is now duplicated in four modules (Windows Integration, Memory, Game State, Detection) | Recommended refactor: a shared hosting utility project; needs approval because modules currently depend only on Abstractions |
+| D25 | Memory collections (tables of structures) extend Module 3's contracts additively (`Collections` init property, `IMemoryDataReader.ReadCollections`) | Monster lists come from memory; existing callers are unaffected |
+| D26 | OpenCV binding: OpenCvSharp4 (Apache-2.0), referenced only by the Detection module | Permissive licence; enforced by an architecture test |
+| D27 | Visual detections are fused at Tracking, not via `IScreenAnalysisDataProvider` | Avoids a Game State ↔ Detection dependency cycle (see above) |
+| D28 | Capture via GDI desktop DC, not Windows.Graphics.Capture | Plain P/Invoke, no WinRT projection; limitation: only visible windows |
+| D29 | Tracking is event-driven and has no polling loop | Updates exactly when its inputs change; avoids a fifth copy of the loop |
+| D30 | `MonsterDetector.Current` is lock-free (volatile immutable snapshot) | A detection pass can take tens of ms; readers (UI, tracker) must not wait |

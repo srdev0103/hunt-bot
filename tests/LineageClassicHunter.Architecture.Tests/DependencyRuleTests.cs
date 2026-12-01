@@ -1,7 +1,9 @@
 using System.Reflection;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Core.Application;
+using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.DependencyInjection;
+using LineageClassicHunter.Tracking.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
@@ -24,13 +26,24 @@ public sealed class DependencyRuleTests
     private static readonly Assembly WindowsIntegration = typeof(WindowsIntegrationServiceCollectionExtensions).Assembly;
     private static readonly Assembly MemoryInspection = typeof(MemoryInspectionServiceCollectionExtensions).Assembly;
     private static readonly Assembly GameStateProvider = typeof(GameStateServiceCollectionExtensions).Assembly;
+    private static readonly Assembly Detection = typeof(DetectionServiceCollectionExtensions).Assembly;
+    private static readonly Assembly Tracking = typeof(TrackingServiceCollectionExtensions).Assembly;
     private static readonly Assembly App = typeof(global::LineageClassicHunter.App.App).Assembly;
 
     /// <summary>All non-UI solution assemblies.</summary>
-    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, WindowsIntegration, MemoryInspection, GameStateProvider];
+    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking];
 
     /// <summary>Functional module assemblies: each may depend on Abstractions only.</summary>
-    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider];
+    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking];
+
+    [Fact]
+    public void OnlyTheDetectionModuleReferencesOpenCv()
+    {
+        foreach (var assembly in Libraries.Append(App).Where(a => a != Detection))
+        {
+            Assert.DoesNotContain(ReferencedNames(assembly), n => n.StartsWith("OpenCvSharp", StringComparison.Ordinal));
+        }
+    }
 
     private static IEnumerable<string> ReferencedNames(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(a => a.Name!);

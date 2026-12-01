@@ -136,8 +136,14 @@ internal sealed partial class MemoryInspector : IMemoryInspector, IDisposable
         try
         {
             var fields = _reader.ReadFields(_session);
-            var detail = fields.Count == 0 ? "No memory fields are configured (MemoryInspection:Fields)." : null;
-            return new MemoryInspectionSnapshot(MemoryInspectionStatus.Attached, target.ProcessId, _session.Bitness, fields, detail);
+            var collections = _reader.ReadCollections(_session);
+            var detail = fields.Count == 0 && collections.Count == 0
+                ? "No memory fields or collections are configured (MemoryInspection:Fields / Collections)."
+                : null;
+            return new MemoryInspectionSnapshot(MemoryInspectionStatus.Attached, target.ProcessId, _session.Bitness, fields, detail)
+            {
+                Collections = collections,
+            };
         }
         catch (Exception ex)
         {

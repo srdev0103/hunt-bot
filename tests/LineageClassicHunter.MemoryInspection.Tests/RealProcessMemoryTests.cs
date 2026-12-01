@@ -174,6 +174,48 @@ public sealed unsafe class RealProcessMemoryTests : IDisposable
     }
 
     [Fact]
+    public void Collection_ReadsARealPointerTableOfStructures()
+    {
+        // Three "monster" structs of 0x40 bytes inside _data, and a pointer table in _holder (slot 3 = count).
+        for (var i = 0; i < 3; i++)
+        {
+            var offset = 0x400 + (i * 0x40);
+            BitConverter.TryWriteBytes(_data.AsSpan(offset), 500 + i);                 // +0x00 Id
+            BitConverter.TryWriteBytes(_data.AsSpan(offset + 0x10), 32_800.5f + i);     // +0x10 X
+            BitConverter.TryWriteBytes(_data.AsSpan(offset + 0x14), 32_700.25f - i);    // +0x14 Y
+            _holder[i] = DataAddress + (ulong)offset;
+        }
+
+        _holder[3] = 3;
+        var settings = Options.Create(new MemoryInspectionSettings
+        {
+            Collections =
+            [
+                new MemoryCollectionDefinition
+                {
+                    Name = "Monsters",
+                    BasePath = $"{HolderAddress:X}",
+                    CountPath = $"{HolderAddress + 24:X}",
+                    CountType = MemoryValueType.Int64,
+                    Fields =
+                    [
+                        new() { Name = "Id", Offset = "0", Type = MemoryValueType.Int32 },
+                        new() { Name = "X", Offset = "10", Type = MemoryValueType.Float },
+                        new() { Name = "Y", Offset = "14", Type = MemoryValueType.Float },
+                    ],
+                },
+            ],
+        });
+
+        var reading = Assert.Single(new MemoryDataReader(settings).ReadCollections(_self));
+
+        Assert.True(reading.IsValid, reading.Detail);
+        Assert.Equal([500, 501, 502], reading.Items.Select(i => i.Find("Id")!.Value));
+        Assert.Equal(32_802.5f, reading.Items[2].Find("X")!.Value);
+        Assert.Equal(DataAddress + 0x440, reading.Items[1].Address);
+    }
+
+    [Fact]
     public void SeparateProcess_CanBeInspected_AndExitIsDetected()
     {
         using var child = Process.Start(new ProcessStartInfo("cmd.exe", "/k") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true })!;

@@ -95,7 +95,7 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
-        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State"], modules);
+        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
         Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
         Assert.Equal(GameStateStatus.Unavailable, provider.GetRequiredService<IGameStateProvider>().Refresh().Status);
@@ -107,9 +107,11 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(InMemory(("GameState:DataSource", "Simulation")));
 
         var state = provider.GetRequiredService<IGameStateProvider>().Refresh();
+        var tracking = provider.GetRequiredService<Abstractions.Tracking.IMonsterTracker>().Update();
 
         Assert.Equal(GameStateStatus.Ready, state.Status);
         Assert.NotEmpty(state.Monsters);
+        Assert.Equal(state.Monsters.Count, tracking.Monsters.Count); // Simulated monsters flow into tracking.
     }
 
     [Fact]

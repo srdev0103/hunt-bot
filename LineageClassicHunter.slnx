@@ -3,18 +3,22 @@
     <Project Path="src/LineageClassicHunter.Abstractions/LineageClassicHunter.Abstractions.csproj" />
     <Project Path="src/LineageClassicHunter.App/LineageClassicHunter.App.csproj" />
     <Project Path="src/LineageClassicHunter.Core/LineageClassicHunter.Core.csproj" />
+    <Project Path="src/LineageClassicHunter.Detection/LineageClassicHunter.Detection.csproj" />
     <Project Path="src/LineageClassicHunter.GameStateProvider/LineageClassicHunter.GameStateProvider.csproj" />
     <Project Path="src/LineageClassicHunter.Infrastructure.Logging/LineageClassicHunter.Infrastructure.Logging.csproj" />
     <Project Path="src/LineageClassicHunter.MemoryInspection/LineageClassicHunter.MemoryInspection.csproj" />
+    <Project Path="src/LineageClassicHunter.Tracking/LineageClassicHunter.Tracking.csproj" />
     <Project Path="src/LineageClassicHunter.WindowsIntegration/LineageClassicHunter.WindowsIntegration.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LineageClassicHunter.App.Tests/LineageClassicHunter.App.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Architecture.Tests/LineageClassicHunter.Architecture.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Core.Tests/LineageClassicHunter.Core.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.Detection.Tests/LineageClassicHunter.Detection.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.GameStateProvider.Tests/LineageClassicHunter.GameStateProvider.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Infrastructure.Logging.Tests/LineageClassicHunter.Infrastructure.Logging.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.MemoryInspection.Tests/LineageClassicHunter.MemoryInspection.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.Tracking.Tests/LineageClassicHunter.Tracking.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.WindowsIntegration.Tests/LineageClassicHunter.WindowsIntegration.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

@@ -71,13 +71,63 @@ public sealed record MemoryFieldReading(string Name, MemoryValueType Type, ulong
     };
 }
 
-/// <summary>Reads and validates the configured memory fields from a memory session.</summary>
+/// <summary>One element of a memory collection (for example one monster object).</summary>
+/// <param name="Index">Position in the table.</param>
+/// <param name="Address">Address of the element's structure.</param>
+/// <param name="Fields">Decoded and validated fields of the element.</param>
+public sealed record MemoryCollectionItem(int Index, ulong Address, IReadOnlyList<MemoryFieldReading> Fields)
+{
+    public MemoryFieldReading? Find(string name) =>
+        Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public bool Equals(MemoryCollectionItem? other) =>
+        other is not null && Index == other.Index && Address == other.Address && Fields.SequenceEqual(other.Fields);
+
+    public override int GetHashCode() => HashCode.Combine(Index, Address, Fields.Count);
+}
+
+/// <summary>
+/// A table of structures read from memory (for example the monster list): a base address, an element count,
+/// and per-element fields at fixed offsets.
+/// </summary>
+/// <param name="Name">Collection name from configuration (e.g. <c>Monsters</c>).</param>
+/// <param name="Status"><see cref="MemoryFieldStatus.Valid"/> when the table itself was read; per-item problems are in the fields.</param>
+/// <param name="BaseAddress">Resolved table address.</param>
+/// <param name="DeclaredCount">Element count read from memory (or the configured maximum when there is no count).</param>
+/// <param name="Items">Elements that could be read (null entries are not included).</param>
+/// <param name="SkippedCount">Elements whose structure could not be read.</param>
+/// <param name="Detail">Explanation for problems or truncation.</param>
+public sealed record MemoryCollectionReading(
+    string Name,
+    MemoryFieldStatus Status,
+    ulong? BaseAddress,
+    int DeclaredCount,
+    IReadOnlyList<MemoryCollectionItem> Items,
+    int SkippedCount,
+    string? Detail)
+{
+    public bool IsValid => Status == MemoryFieldStatus.Valid;
+
+    public bool Equals(MemoryCollectionReading? other) =>
+        other is not null && Name == other.Name && Status == other.Status && BaseAddress == other.BaseAddress
+        && DeclaredCount == other.DeclaredCount && SkippedCount == other.SkippedCount && Detail == other.Detail
+        && Items.SequenceEqual(other.Items);
+
+    public override int GetHashCode() => HashCode.Combine(Name, Status, BaseAddress, DeclaredCount, Items.Count);
+}
+
+/// <summary>Reads and validates the configured memory fields and collections from a memory session.</summary>
 public interface IMemoryDataReader
 {
     /// <summary>Names of the configured fields, in configuration order.</summary>
     IReadOnlyList<string> FieldNames { get; }
 
+    /// <summary>Names of the configured collections, in configuration order.</summary>
+    IReadOnlyList<string> CollectionNames { get; }
+
     IReadOnlyList<MemoryFieldReading> ReadFields(IProcessMemory memory);
+
+    IReadOnlyList<MemoryCollectionReading> ReadCollections(IProcessMemory memory);
 }
 
 /// <summary>Status of live memory inspection of the game process.</summary>
@@ -113,10 +163,16 @@ public sealed record MemoryInspectionSnapshot(
 {
     public static MemoryInspectionSnapshot Initial { get; } = new(MemoryInspectionStatus.Unknown, null, ProcessBitness.Unknown, [], null);
 
+    /// <summary>Configured collections (tables of structures), in configuration order.</summary>
+    public IReadOnlyList<MemoryCollectionReading> Collections { get; init; } = [];
+
     public int ValidFieldCount => Fields.Count(f => f.IsValid);
 
     public MemoryFieldReading? Find(string name) =>
         Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public MemoryCollectionReading? FindCollection(string name) =>
+        Collections.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 
     public bool Equals(MemoryInspectionSnapshot? other) =>
         other is not null
@@ -124,7 +180,8 @@ public sealed record MemoryInspectionSnapshot(
         && ProcessId == other.ProcessId
         && Bitness == other.Bitness
         && Detail == other.Detail
-        && Fields.SequenceEqual(other.Fields);
+        && Fields.SequenceEqual(other.Fields)
+        && Collections.SequenceEqual(other.Collections);
 
     public override int GetHashCode() => HashCode.Combine(Status, ProcessId, Bitness, Detail, Fields.Count);
 }

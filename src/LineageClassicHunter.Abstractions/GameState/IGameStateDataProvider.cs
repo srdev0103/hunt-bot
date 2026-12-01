@@ -73,4 +73,31 @@ public static class GameStateFieldNames
 
     public static IReadOnlyList<string> All { get; } =
         [PlayerName, PlayerLevel, PlayerHp, PlayerMaxHp, PlayerMp, PlayerMaxMp, PlayerX, PlayerY, PlayerMapId];
+
+    /// <summary>
+    /// Name of the memory collection (<c>MemoryInspection:Collections</c>) that becomes <see cref="GameState.Monsters"/>.
+    /// Its element fields are named by <see cref="MonsterFieldNames"/>.
+    /// </summary>
+    public const string MonstersCollection = "Monsters";
+}
+
+/// <summary>
+/// Field names inside each element of the <see cref="GameStateFieldNames.MonstersCollection"/> memory collection.
+/// <see cref="X"/> and <see cref="Y"/> are required; the rest are optional.
+/// </summary>
+public static class MonsterFieldNames
+{
+    /// <summary>Stable object ID. When absent, the element's address is used.</summary>
+    public const string Id = "Id";
+    public const string Name = "Name";
+    public const string X = "X";
+    public const string Y = "Y";
+    public const string MapId = "MapId";
+
+    /// <summary>Current HP; with <see cref="MaxHp"/> gives the HP ratio.</summary>
+    public const string Hp = "Hp";
+    public const string MaxHp = "MaxHp";
+
+    /// <summary>HP as a percentage 0–100 (used when the game stores HP that way).</summary>
+    public const string HpPercent = "HpPercent";
 }

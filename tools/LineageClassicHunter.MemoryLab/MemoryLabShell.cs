@@ -112,6 +112,7 @@ internal sealed class MemoryLabShell : IDisposable
             case "results": Results(args); break;
             case "pattern": Pattern(args, token); break;
             case "pointers": Pointers(args, token); break;
+            case "array": ArrayDump(args); break;
             case "snap": Snap(args); break;
             case "diff": Diff(); break;
             case "watch": Watch(args, token); break;
@@ -139,6 +140,9 @@ internal sealed class MemoryLabShell : IDisposable
           pattern <aa bb ?? cc ...> [@module]  signature (AOB) scan
           pointers <target> [maxOffset=1000] [static]  who points at this structure?
           snap <target> <len> / diff        snapshot a block, then show which bytes changed
+          array <target> <count> [ptr|inline] [stride] [slots=8]
+                                            walk a table (e.g. the monster list): each element's address
+                                            and its first int32/float slots, to spot ID/X/Y/HP offsets
         exit
         """);
 
@@ -406,6 +410,57 @@ internal sealed class MemoryLabShell : IDisposable
         }
 
         _out.WriteLine($"{candidates.Count} candidate(s); static ones are the best chain bases.");
+    }
+
+    private void ArrayDump(string[] args)
+    {
+        Require(args, 2, "array <target> <count> [ptr|inline] [stride] [slots]");
+        var memory = Memory();
+        var table = ResolveTarget(memory, args[0]);
+        var count = Math.Clamp(ParseInt(args[1]), 1, 1000);
+        var inline = args.Length > 2 && args[2].Equals("inline", StringComparison.OrdinalIgnoreCase);
+        var stride = args.Length > 3 ? (int)ParseHex(args[3]) : memory.PointerSize;
+        var slots = Math.Clamp(args.Length > 4 ? ParseInt(args[4]) : 8, 1, 32);
+        if (inline && args.Length <= 3)
+        {
+            throw new ArgumentException("The inline layout needs the structure size as stride (hex).");
+        }
+
+        var header = string.Join(' ', Enumerable.Range(0, slots).Select(s => $"+{s * 4:X2}".PadLeft(11)));
+        _out.WriteLine($"  #  {"element",-18} {header}");
+        for (var i = 0; i < count; i++)
+        {
+            var entry = table + (ulong)(i * stride);
+            ulong element;
+            if (inline)
+            {
+                element = entry;
+            }
+            else if (!memory.TryReadPointer(entry, out element) || element == 0)
+            {
+                _out.WriteLine($"{i,3}  {(element == 0 ? "null" : "<unreadable>"),-18}");
+                continue;
+            }
+
+            var data = new byte[slots * 4];
+            memory.Read(element, data, out var read);
+            var values = Enumerable.Range(0, slots).Select(s =>
+            {
+                if ((s * 4) + 4 > read)
+                {
+                    return "??".PadLeft(11);
+                }
+
+                var integer = BitConverter.ToInt32(data, s * 4);
+                var single = BitConverter.ToSingle(data, s * 4);
+                // Show plausible floats as floats (coordinates are often float), everything else as int32.
+                var text = float.IsFinite(single) && Math.Abs(single) is > 0.001f and < 1e7f && integer is > 0x0100_0000 or < -0x0100_0000
+                    ? single.ToString("0.###", CultureInfo.InvariantCulture) + "f"
+                    : integer.ToString(CultureInfo.InvariantCulture);
+                return text.PadLeft(11);
+            });
+            _out.WriteLine($"{i,3}  {element,-18:X} {string.Join(' ', values)}");
+        }
     }
 
     private void Snap(string[] args)

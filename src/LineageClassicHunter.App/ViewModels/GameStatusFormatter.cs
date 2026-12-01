@@ -1,4 +1,6 @@
+using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 
@@ -85,6 +87,33 @@ public static class GameStatusFormatter
         }
 
         return string.Join(Separator, parts);
+    }
+
+    public static string FormatTracking(TrackingSnapshot tracking)
+    {
+        ArgumentNullException.ThrowIfNull(tracking);
+
+        if (tracking.Monsters.Count == 0)
+        {
+            return tracking.Sequence == 0 ? DashboardViewModel.NotAvailableText : "None";
+        }
+
+        var fromState = tracking.Monsters.Count(m => m.Sources.HasFlag(TrackSources.GameState));
+        var visual = tracking.Monsters.Count(m => m.Sources.HasFlag(TrackSources.Visual));
+        return $"{tracking.Monsters.Count} tracked{Separator}{fromState} game state{Separator}{visual} visual";
+    }
+
+    public static string FormatDetection(DetectionSnapshot detection)
+    {
+        ArgumentNullException.ThrowIfNull(detection);
+
+        return detection.Status switch
+        {
+            DetectionStatus.Unknown => "Detection: " + CheckingText,
+            DetectionStatus.Ok => $"Detection: {detection.Detections.Count} found in {detection.ProcessingTime.TotalMilliseconds:N0} ms (frame {detection.FrameNumber})"
+                + (detection.Detail is null ? string.Empty : Environment.NewLine + detection.Detail),
+            _ => $"Detection: {detection.Status}. {detection.Detail}",
+        };
     }
 
     private static string FormatRunningProcess(GameProcessInfo process)

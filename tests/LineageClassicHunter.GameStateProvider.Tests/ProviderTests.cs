@@ -144,6 +144,66 @@ public sealed class MemoryDataProviderTests
     }
 
     [Fact]
+    public void MonstersCollection_MapsToMonsterStates()
+    {
+        _memory.SetAttachedWithMonsters(FakeMemoryInspector.Collection(
+            FakeMemoryInspector.Monster(
+                0,
+                FakeMemoryInspector.Valid(MonsterFieldNames.Id, 501u, MemoryValueType.UInt32),
+                FakeMemoryInspector.Valid(MonsterFieldNames.Name, "Orc", MemoryValueType.Utf8String),
+                FakeMemoryInspector.Valid(MonsterFieldNames.X, 10.5f, MemoryValueType.Float),
+                FakeMemoryInspector.Valid(MonsterFieldNames.Y, 20f, MemoryValueType.Float),
+                FakeMemoryInspector.Valid(MonsterFieldNames.MapId, 4),
+                FakeMemoryInspector.Valid(MonsterFieldNames.Hp, 30),
+                FakeMemoryInspector.Valid(MonsterFieldNames.MaxHp, 120)),
+            FakeMemoryInspector.Monster(
+                1,
+                FakeMemoryInspector.Valid(MonsterFieldNames.X, 1f, MemoryValueType.Float),
+                FakeMemoryInspector.Valid(MonsterFieldNames.Y, 2f, MemoryValueType.Float),
+                FakeMemoryInspector.Valid(MonsterFieldNames.HpPercent, (byte)0, MemoryValueType.Byte))));
+
+        var monsters = new MemoryDataProvider(_memory).Collect().Monsters!;
+
+        Assert.Equal(new MonsterState(501, "Orc", new WorldPosition(10.5, 20, 4), 0.25, true), monsters[0]);
+        Assert.Equal(0x5100, monsters[1].Id); // No Id field: the element address identifies the monster.
+        Assert.Equal(0, monsters[1].HpRatio);
+        Assert.False(monsters[1].IsAlive);
+    }
+
+    [Fact]
+    public void MonstersWithoutValidCoordinates_AreSkipped_AndReported()
+    {
+        _memory.SetAttachedWithMonsters(FakeMemoryInspector.Collection(
+            FakeMemoryInspector.Monster(0, FakeMemoryInspector.Valid(MonsterFieldNames.X, 1f, MemoryValueType.Float)),
+            FakeMemoryInspector.Monster(1, FakeMemoryInspector.Valid(MonsterFieldNames.X, 1f, MemoryValueType.Float), FakeMemoryInspector.Invalid(MonsterFieldNames.Y)),
+            FakeMemoryInspector.Monster(2, FakeMemoryInspector.Valid(MonsterFieldNames.X, 1f, MemoryValueType.Float), FakeMemoryInspector.Valid(MonsterFieldNames.Y, 2f, MemoryValueType.Float))));
+
+        var contribution = new MemoryDataProvider(_memory).Collect();
+
+        Assert.Single(contribution.Monsters!);
+        Assert.Contains(contribution.Issues, i => i.Message.Contains("2 monster entries skipped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void InvalidMonstersCollection_SuppliesNoMonsters_AndWarns()
+    {
+        _memory.SetAttachedWithMonsters(new MemoryCollectionReading(GameStateFieldNames.MonstersCollection, MemoryFieldStatus.Unresolved, null, 0, [], 0, "Null pointer"));
+
+        var contribution = new MemoryDataProvider(_memory).Collect();
+
+        Assert.Null(contribution.Monsters);
+        Assert.Contains(contribution.Issues, i => i.Subject == GameStateFieldNames.MonstersCollection);
+    }
+
+    [Fact]
+    public void NoMonstersCollection_SuppliesNoMonsters()
+    {
+        _memory.SetAttached(FakeMemoryInspector.Valid(GameStateFieldNames.PlayerHp, 1));
+
+        Assert.Null(new MemoryDataProvider(_memory).Collect().Monsters);
+    }
+
+    [Fact]
     public void ValueTooLargeForInt32_IsReported()
     {
         _memory.SetAttached(FakeMemoryInspector.Valid(GameStateFieldNames.PlayerHp, 5_000_000_000L, MemoryValueType.Int64));

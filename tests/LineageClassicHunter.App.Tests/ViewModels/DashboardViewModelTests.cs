@@ -1,5 +1,7 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Tests.Fakes;
@@ -18,6 +20,8 @@ public sealed class DashboardViewModelTests
     private readonly FakeWindowTracker _windowTracker = new();
     private readonly FakeMemoryInspector _memoryInspector = new();
     private readonly FakeGameStateProvider _gameState = new();
+    private readonly FakeMonsterDetector _detector = new();
+    private readonly FakeMonsterTracker _tracker = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -27,6 +31,8 @@ public sealed class DashboardViewModelTests
             _windowTracker,
             _memoryInspector,
             _gameState,
+            _detector,
+            _tracker,
             dispatcher ?? new ImmediateUiDispatcher(),
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
 
@@ -77,6 +83,24 @@ public sealed class DashboardViewModelTests
 
         Assert.Equal("Partial · HP 50/100 · 1 issue(s)", vm.GameStateText);
         Assert.Equal("Warning: Window: not found", vm.GameStateIssuesText);
+    }
+
+    [Fact]
+    public void Monsters_FollowTrackerAndDetector()
+    {
+        using var vm = Create();
+        Assert.Equal(DashboardViewModel.NotAvailableText, vm.MonstersText);
+
+        var now = DateTimeOffset.UnixEpoch;
+        _tracker.Publish(new TrackingSnapshot(1, now,
+        [
+            new TrackedMonster(1, 501, "Orc", new WorldPosition(1, 1), WorldVelocity.Zero, 1, true, TrackSources.GameState | TrackSources.Visual, now, now, 0, 1),
+            new TrackedMonster(2, null, "Skeleton", new WorldPosition(2, 2), WorldVelocity.Zero, null, true, TrackSources.Visual, now, now, 0, 0.9),
+        ]));
+        _detector.Publish(new DetectionSnapshot(DetectionStatus.NoWindow, 0, now, [], TimeSpan.Zero, "minimized"));
+
+        Assert.Equal("2 tracked · 1 game state · 2 visual", vm.MonstersText);
+        Assert.Equal("Detection: NoWindow. minimized", vm.DetectionText);
     }
 
     [Fact]
@@ -182,6 +206,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_windowTracker.HasSubscribers);
         Assert.True(_memoryInspector.HasSubscribers);
         Assert.True(_gameState.HasSubscribers);
+        Assert.True(_detector.HasSubscribers && _tracker.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -192,6 +217,7 @@ public sealed class DashboardViewModelTests
         Assert.False(_windowTracker.HasSubscribers);
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
+        Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers);
     }
 
     [Fact]

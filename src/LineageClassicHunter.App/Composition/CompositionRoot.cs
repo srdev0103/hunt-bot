@@ -3,11 +3,15 @@ using LineageClassicHunter.App.ViewModels;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
 using LineageClassicHunter.Core.DependencyInjection;
+using LineageClassicHunter.Detection.Configuration;
+using LineageClassicHunter.Detection.DependencyInjection;
 using LineageClassicHunter.GameStateProvider.Configuration;
 using LineageClassicHunter.GameStateProvider.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.Configuration;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
+using LineageClassicHunter.Tracking.Configuration;
+using LineageClassicHunter.Tracking.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.Configuration;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
 using Microsoft.Extensions.Configuration;
@@ -60,7 +64,11 @@ public static class CompositionRoot
         // 4. Game State Provider (Phase 4)
         services.AddGameState(configuration);
 
-        // 5–10. Functional modules are registered here in later phases, one module per phase.
+        // 5–6. Detection Engine and Monster Tracking (Phase 5)
+        services.AddDetection(configuration);
+        services.AddMonsterTracking(configuration);
+
+        // 7–10. Functional modules are registered here in later phases, one module per phase.
 
         // 11. UI
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -90,6 +98,8 @@ public static class CompositionRoot
             _ = provider.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<GameStateSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<DetectionSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<TrackingSettings>>().Value;
             return provider;
         }
         catch
