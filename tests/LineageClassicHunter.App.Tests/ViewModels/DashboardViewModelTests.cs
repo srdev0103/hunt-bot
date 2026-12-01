@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Tests.Fakes;
@@ -16,6 +17,7 @@ public sealed class DashboardViewModelTests
     private readonly FakeProcessMonitor _processMonitor = new();
     private readonly FakeWindowTracker _windowTracker = new();
     private readonly FakeMemoryInspector _memoryInspector = new();
+    private readonly FakeGameStateProvider _gameState = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -24,6 +26,7 @@ public sealed class DashboardViewModelTests
             _processMonitor,
             _windowTracker,
             _memoryInspector,
+            _gameState,
             dispatcher ?? new ImmediateUiDispatcher(),
             Options.Create(new ApplicationSettings { Title = "Test Title" }));
 
@@ -55,6 +58,25 @@ public sealed class DashboardViewModelTests
 
         Assert.Equal("Access denied", vm.MemoryText);
         Assert.Equal("denied", vm.Memory.Detail);
+    }
+
+    [Fact]
+    public void GameState_FollowsProvider_AndExposesIssues()
+    {
+        using var vm = Create();
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.GameStateText);
+        Assert.Null(vm.GameStateIssuesText);
+
+        _gameState.Publish(GameState.Initial with
+        {
+            Sequence = 1,
+            Status = GameStateStatus.Partial,
+            Player = new PlayerState { Hp = 50, MaxHp = 100 },
+            Issues = [new StateValidationIssue(ValidationSeverity.Warning, "Window", "not found")],
+        });
+
+        Assert.Equal("Partial · HP 50/100 · 1 issue(s)", vm.GameStateText);
+        Assert.Equal("Warning: Window: not found", vm.GameStateIssuesText);
     }
 
     [Fact]
@@ -159,6 +181,7 @@ public sealed class DashboardViewModelTests
         Assert.True(_processMonitor.HasSubscribers);
         Assert.True(_windowTracker.HasSubscribers);
         Assert.True(_memoryInspector.HasSubscribers);
+        Assert.True(_gameState.HasSubscribers);
 
         vm.Dispose();
         vm.Dispose(); // idempotent
@@ -168,6 +191,7 @@ public sealed class DashboardViewModelTests
         Assert.False(_processMonitor.HasSubscribers);
         Assert.False(_windowTracker.HasSubscribers);
         Assert.False(_memoryInspector.HasSubscribers);
+        Assert.False(_gameState.HasSubscribers);
     }
 
     [Fact]

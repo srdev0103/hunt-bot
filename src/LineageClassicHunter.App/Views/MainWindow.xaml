@@ -8,7 +8,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:DashboardViewModel, IsDesignTimeCreatable=False}"
         Title="{Binding Title}"
-        Width="440" Height="600" MinWidth="400" MinHeight="480"
+        Width="440" Height="620" MinWidth="400" MinHeight="500"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResizeWithGrip"
         UseLayoutRounding="True"
@@ -77,6 +77,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource LabelText}" Text="Application" />
@@ -94,17 +95,21 @@
                 <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding MemoryText}"
                            ToolTip="{Binding Memory.Detail}" />
 
-                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource LabelText}" Text="Hunting" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}" />
+                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource LabelText}" Text="Game state" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
+                           ToolTip="{Binding GameStateIssuesText}" />
 
-                <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource LabelText}" Text="Current target" />
-                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}" />
+                <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource LabelText}" Text="Hunting" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding HuntingStatusText}" />
 
-                <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource LabelText}" Text="Kills" />
-                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding KillCountText}" />
+                <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource LabelText}" Text="Current target" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding CurrentTargetText}" />
 
-                <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelText}" Text="Runtime" />
-                <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding RuntimeDurationText}" />
+                <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource LabelText}" Text="Kills" />
+                <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding KillCountText}" />
+
+                <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource LabelText}" Text="Runtime" />
+                <TextBlock Grid.Row="8" Grid.Column="1" Style="{StaticResource ValueText}" Text="{Binding RuntimeDurationText}" />
             </Grid>
         </Border>
 

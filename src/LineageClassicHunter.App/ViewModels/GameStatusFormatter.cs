@@ -1,3 +1,4 @@
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 
@@ -56,6 +57,34 @@ public static class GameStatusFormatter
             MemoryInspectionStatus.Error => $"Error: {snapshot.Detail}",
             _ => snapshot.Status.ToString(),
         };
+    }
+
+    public static string FormatGameState(GameState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.Sequence == 0)
+        {
+            return CheckingText;
+        }
+
+        var parts = new List<string> { state.Status.ToString() };
+        if (state.Player.Hp is { } hp)
+        {
+            parts.Add(state.Player.MaxHp is { } maxHp ? $"HP {hp}/{maxHp}" : $"HP {hp}");
+        }
+
+        if (state.Monsters.Count > 0)
+        {
+            parts.Add($"{state.Monsters.Count(m => m.IsAlive)} monster(s)");
+        }
+
+        if (state.Issues.Count > 0)
+        {
+            parts.Add($"{state.Issues.Count} issue(s)");
+        }
+
+        return string.Join(Separator, parts);
     }
 
     private static string FormatRunningProcess(GameProcessInfo process)

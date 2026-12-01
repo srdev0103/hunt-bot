@@ -1,12 +1,21 @@
 namespace LineageClassicHunter.Abstractions.GameState;
 
 /// <summary>
-/// Module 4 (Game State Provider): the centralized game-state layer that aggregates
-/// process-, memory- and screen-analysis-based data providers.
+/// Module 4 (Game State Provider): the centralized game-state layer. Collects every registered
+/// <see cref="IGameStateDataProvider"/> (process, memory, screen analysis), merges them by priority,
+/// validates the result and publishes an immutable <see cref="GameState"/>.
 /// </summary>
 /// <remarks>
-/// PROVISIONAL (Phase 1): members and game state models are defined in Phase 4 (Game State Foundation).
-/// Must not depend on a specific memory-reading or image-processing implementation.
-/// No implementation exists in Phase 1.
+/// Depends only on provider interfaces. It never depends on a specific memory-reading or image-processing implementation.
 /// </remarks>
-public interface IGameStateProvider;
+public interface IGameStateProvider
+{
+    /// <summary>The latest published state.</summary>
+    GameState Current { get; }
+
+    /// <summary>Raised when a state with different content is published. May be raised on any thread.</summary>
+    event EventHandler<GameStateChangedEventArgs>? Changed;
+
+    /// <summary>Collects, merges and validates now; publishes if the content changed. Thread-safe.</summary>
+    GameState Refresh();
+}

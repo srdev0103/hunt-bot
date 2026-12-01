@@ -142,6 +142,10 @@ In `src/LineageClassicHunter.App/appsettings.json`:
 Min/Max act as a **sanity check**: when a game update breaks a path, values become garbage, the field turns
 `OutOfRange`, and the dashboard shows fewer valid fields.
 
+Field **names** matter: names from the game-state convention (`Player.Hp`, `Player.MaxHp`, `Player.Mp`,
+`Player.MaxMp`, `Player.Level`, `Player.Name`, `Player.X`, `Player.Y`, `Player.MapId`) are picked up by the Game State
+Provider (Phase 4) and become part of the validated game state. Any other name is kept for analysis only.
+
 ---
 
 ## 4. How the module fits the architecture

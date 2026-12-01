@@ -4,16 +4,24 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 3 (Memory Inspection) complete
+## Current status: Phase 4 (Game State Foundation) complete
 
-| Area                                                                              | Status                                               |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Phase 1: solution, WPF, DI, Application Manager, logging, dashboard, tests        | Done                                                 |
-| Phase 2: game process identification, window tracking, status reporting          | Done (configuration-driven)                          |
-| Phase 3: read-only memory sessions, pointer paths, field reading and validation   | Done (layout is configuration-driven)                |
-| Phase 3: memory analytics (value/next scan, signatures, pointers, snap/diff)      | Done (`memlab.exe`)                                  |
-| Remaining module interfaces                                                       | Established (provisional; finalized in their phases) |
-| Game State, Detection, Tracking, Decision, Hunting, Automation                    | **Not implemented** (Phases 4–8)                     |
+| Area                                                                            | Status                                               |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Phase 1: solution, WPF, DI, Application Manager, logging, dashboard, tests      | Done                                                 |
+| Phase 2: game process identification, window tracking, status reporting         | Done (configuration-driven)                          |
+| Phase 3: read-only memory sessions, pointer paths, field reading and validation | Done (layout is configuration-driven)                |
+| Phase 3: memory analytics (value/next scan, signatures, pointers, snap/diff)    | Done (`memlab.exe`)                                  |
+| Phase 4: centralized game state (providers, merge, validation, status)          | Done                                                 |
+| Phase 4: mock data provider (deterministic simulation)                          | Done (opt-in: `GameState:DataSource = Simulation`)   |
+| Detection, Tracking, Decision, Hunting, Automation                              | **Not implemented** (Phases 5–8)                     |
+
+### From memory fields to game state
+
+Name your memory fields after the game-state convention, and they flow into the player state automatically:
+`Player.Hp`, `Player.MaxHp`, `Player.Mp`, `Player.MaxMp`, `Player.Level`, `Player.Name`, `Player.X`, `Player.Y`,
+`Player.MapId`. The dashboard's **Game state** row turns **Ready** once HP, MaxHp and position are valid; hover over it
+to see validation issues.
 
 ### Memory inspection and MemoryLab
 
@@ -56,10 +64,13 @@ dotnet run --project src/LineageClassicHunter.App
 | `WindowsIntegration:WindowClassName`             | empty                      | Optional exact window class filter                       |
 | `WindowsIntegration:WindowTitleContains`         | empty                      | Optional title substring filter                          |
 | `WindowsIntegration:PollingIntervalMilliseconds` | `1000`                   | Process/window refresh interval (100–60000)             |
-| `MemoryInspection:Enabled`                       | `true`                   | Live memory inspection on/off                           |
+| `MemoryInspection:Enabled`                       | `true`                   | Live memory inspection on/off                            |
 | `MemoryInspection:PollingIntervalMilliseconds`   | `250`                    | Field read interval (50–10000)                          |
-| `MemoryInspection:OpenRetryIntervalSeconds`      | `5`                      | Wait before retrying a refused attach                   |
-| `MemoryInspection:Fields`                        | `[]`                     | `{ Name, Path, Type, Length?, Min?, Max? }` per field   |
+| `MemoryInspection:OpenRetryIntervalSeconds`      | `5`                      | Wait before retrying a refused attach                    |
+| `MemoryInspection:Fields`                        | `[]`                     | `{ Name, Path, Type, Length?, Min?, Max? }` per field  |
+| `GameState:DataSource`                           | `Live`                   | `Live` (game) or `Simulation` (mock world)             |
+| `GameState:PollingIntervalMilliseconds`          | `200`                    | State rebuild interval (50–10000)                      |
+| `GameState:SimulatedMonsterCount` / `SimulationSeed` | `5` / `1`            | Simulation only                                        |
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |

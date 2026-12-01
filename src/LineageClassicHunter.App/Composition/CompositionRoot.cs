@@ -3,6 +3,8 @@ using LineageClassicHunter.App.ViewModels;
 using LineageClassicHunter.App.Views;
 using LineageClassicHunter.Core.Configuration;
 using LineageClassicHunter.Core.DependencyInjection;
+using LineageClassicHunter.GameStateProvider.Configuration;
+using LineageClassicHunter.GameStateProvider.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.Configuration;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
@@ -55,7 +57,10 @@ public static class CompositionRoot
         // 3. Memory Inspection (Phase 3)
         services.AddMemoryInspection(configuration);
 
-        // 4–10. Functional modules are registered here in later phases, one module per phase.
+        // 4. Game State Provider (Phase 4)
+        services.AddGameState(configuration);
+
+        // 5–10. Functional modules are registered here in later phases, one module per phase.
 
         // 11. UI
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -84,6 +89,7 @@ public static class CompositionRoot
             _ = provider.GetRequiredService<IOptions<ApplicationSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<WindowsIntegrationSettings>>().Value;
             _ = provider.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value;
+            _ = provider.GetRequiredService<IOptions<GameStateSettings>>().Value;
             return provider;
         }
         catch

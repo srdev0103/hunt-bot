@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -29,12 +30,14 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IProcessMonitor _processMonitor;
     private readonly IWindowTracker _windowTracker;
     private readonly IMemoryInspector _memoryInspector;
+    private readonly IGameStateProvider _gameStateProvider;
     private readonly IUiDispatcher _dispatcher;
     private readonly HashSet<ActivityEntry> _snapshotEntries = new(ReferenceEqualityComparer.Instance);
     private ApplicationState _applicationState;
     private GameProcessSnapshot _gameProcess;
     private GameWindowSnapshot _gameWindow;
     private MemoryInspectionSnapshot _memory;
+    private GameState _gameState;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -43,6 +46,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IProcessMonitor processMonitor,
         IWindowTracker windowTracker,
         IMemoryInspector memoryInspector,
+        IGameStateProvider gameStateProvider,
         IUiDispatcher dispatcher,
         IOptions<ApplicationSettings> settings)
     {
@@ -51,6 +55,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(processMonitor);
         ArgumentNullException.ThrowIfNull(windowTracker);
         ArgumentNullException.ThrowIfNull(memoryInspector);
+        ArgumentNullException.ThrowIfNull(gameStateProvider);
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -59,6 +64,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _processMonitor = processMonitor;
         _windowTracker = windowTracker;
         _memoryInspector = memoryInspector;
+        _gameStateProvider = gameStateProvider;
         _dispatcher = dispatcher;
         Title = settings.Value.Title;
         MaxActivityEntries = activityFeed.Capacity;
@@ -70,11 +76,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _processMonitor.Changed += OnGameProcessChanged;
         _windowTracker.Changed += OnGameWindowChanged;
         _memoryInspector.Changed += OnMemoryChanged;
+        _gameStateProvider.Changed += OnGameStateChanged;
 
         _applicationState = applicationManager.State;
         _gameProcess = processMonitor.Current;
         _gameWindow = windowTracker.Current;
         _memory = memoryInspector.Current;
+        _gameState = gameStateProvider.Current;
         foreach (var entry in activityFeed.GetRecent())
         {
             _snapshotEntries.Add(entry);
@@ -147,6 +155,27 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string MemoryText => GameStatusFormatter.FormatMemory(Memory);
 
+    // ---- Phase 4: centralized game state ----
+    public GameState GameState
+    {
+        get => _gameState;
+        private set
+        {
+            if (SetProperty(ref _gameState, value))
+            {
+                OnPropertyChanged(nameof(GameStateText));
+                OnPropertyChanged(nameof(GameStateIssuesText));
+            }
+        }
+    }
+
+    public string GameStateText => GameStatusFormatter.FormatGameState(GameState);
+
+    /// <summary>Validation issues, one per line (shown as a tooltip).</summary>
+    public string? GameStateIssuesText => GameState.Issues.Count == 0
+        ? null
+        : string.Join(Environment.NewLine, GameState.Issues.Select(i => $"{i.Severity}: {i.Subject}: {i.Message}"));
+
     // ---- Phase 1: not yet backed by a service (see class remarks). ----
     public string HuntingStatusText => HuntingNotAvailableText;
 
@@ -173,7 +202,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _processMonitor.Changed -= OnGameProcessChanged;
         _windowTracker.Changed -= OnGameWindowChanged;
         _memoryInspector.Changed -= OnMemoryChanged;
+        _gameStateProvider.Changed -= OnGameStateChanged;
     }
+
+    private void OnGameStateChanged(object? sender, GameStateChangedEventArgs e) =>
+        _dispatcher.Post(() => GameState = e.Current);
 
     private void OnMemoryChanged(object? sender, MemoryInspectionChangedEventArgs e) =>
         _dispatcher.Post(() => Memory = e.Current);

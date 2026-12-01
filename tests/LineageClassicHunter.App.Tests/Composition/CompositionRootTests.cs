@@ -1,5 +1,6 @@
 using System.IO;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -94,9 +95,21 @@ public sealed class CompositionRootTests : IDisposable
         using var provider = BuildProvider(CompositionRoot.BuildConfiguration(AppContext.BaseDirectory));
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
-        Assert.Equal(["Windows Integration", "Memory Inspection"], modules);
+        Assert.Equal(["Windows Integration", "Memory Inspection", "Game State"], modules);
         Assert.Equal(GameProcessStatus.NotConfigured, provider.GetRequiredService<IProcessMonitor>().Refresh().Status);
         Assert.Equal(MemoryInspectionStatus.NoProcess, provider.GetRequiredService<IMemoryInspector>().Refresh().Status);
+        Assert.Equal(GameStateStatus.Unavailable, provider.GetRequiredService<IGameStateProvider>().Refresh().Status);
+    }
+
+    [Fact]
+    public void SimulationDataSource_ProducesAReadyGameStateWithoutTheGame()
+    {
+        using var provider = BuildProvider(InMemory(("GameState:DataSource", "Simulation")));
+
+        var state = provider.GetRequiredService<IGameStateProvider>().Refresh();
+
+        Assert.Equal(GameStateStatus.Ready, state.Status);
+        Assert.NotEmpty(state.Monsters);
     }
 
     [Fact]

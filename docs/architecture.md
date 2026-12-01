@@ -13,6 +13,7 @@ src/
   LineageClassicHunter.Infrastructure.Logging  Serilog pipeline + in-memory activity feed (foundation of Module 10)
   LineageClassicHunter.WindowsIntegration      Module 2: process monitor, window tracker, Win32 interop (Phase 2)
   LineageClassicHunter.MemoryInspection        Module 3: read-only memory sessions, field reader, scanner (Phase 3)
+  LineageClassicHunter.GameStateProvider       Module 4: data providers, merge, validation, centralized state (Phase 4)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
   LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
@@ -21,6 +22,7 @@ tests/
   LineageClassicHunter.Infrastructure.Logging.Tests
   LineageClassicHunter.WindowsIntegration.Tests Unit tests (fake native layer) + real-OS integration tests
   LineageClassicHunter.MemoryInspection.Tests  Simulated address space + real-process memory tests
+  LineageClassicHunter.GameStateProvider.Tests Providers, merge/validation rules, manager, simulation, registration
   LineageClassicHunter.App.Tests               View model, composition and XAML smoke tests
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
@@ -50,7 +52,7 @@ tests/
 | 1 | Core Application | `Application` | **Implemented** (`IApplicationManager`, `IApplicationModule`) |
 | 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`) |
 | 3 | Memory Inspection | `MemoryInspection` | **Implemented** (`IMemoryInspector`, `IProcessMemoryProvider`, `IMemoryDataReader`, `IMemoryScanner`); see [memory-inspection-guide.md](memory-inspection-guide.md) |
-| 4 | Game State Provider | `GameState` | Provisional interface: `IGameStateProvider` |
+| 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`) |
 | 5 | Detection Engine | `Detection` | Provisional interface: `IMonsterDetector` |
 | 6 | Monster Tracking | `Tracking` | Provisional interface: `IMonsterTracker` |
 | 7 | Decision Engine | `Decision` | Provisional interface: `ITargetSelector` |
@@ -93,6 +95,28 @@ are isolated and logged. Status changes are logged at Information; moves and foc
 **Polling vs. hooks.** Polling was chosen over `SetWinEventHook` and process-creation events. It is deterministic, needs
 no message-loop thread, and detects every state (start, exit, restart, move, minimize, hang) through one code path.
 At the default 1 s interval, the cost is one process enumeration plus a few window queries.
+
+## Game State Provider (Module 4)
+
+```
+IProcessMonitor + IWindowTracker ─► ProcessDataProvider  (priority 100) ─┐
+IMemoryInspector ─────────────────► MemoryDataProvider   (priority 200) ─┤
+(Phase 5) OpenCV ─────────────────► IScreenAnalysisDataProvider (lower) ─┼─► GameStateManager ─► GameState ─► Changed
+SimulatedGameDataProvider (only when DataSource = Simulation) ───────────┘    collect → merge → validate → status
+```
+
+- **Merge**: for each value, the *available* provider with the highest priority that supplies it wins; lower-priority
+  providers fill gaps. Memory outranks screen analysis (the spec makes OpenCV supplementary).
+- **Memory mapping by convention**: memory fields named `Player.Hp`, `Player.MaxHp`, `Player.Mp`, `Player.MaxMp`,
+  `Player.Level`, `Player.Name`, `Player.X`, `Player.Y`, `Player.MapId` (`GameStateFieldNames`) become player values.
+  Other memory fields stay analysis-only. Invalid memory fields are skipped and reported as warnings.
+- **Validation**: impossible values (negative HP, non-positive MaxHp or level, non-finite positions, monster HP ratio
+  outside 0..1) are *removed* and reported as errors; suspicious ones (HP above MaxHp, duplicate monster IDs) are warnings.
+- **Status**: `Unavailable` (no game process / no provider), `Ready` (process + window + HP, MaxHp, position, no errors),
+  otherwise `Partial`.
+- **Publishing**: a new immutable `GameState` (with an incremented `Sequence`) only when content changes.
+  A provider that throws is isolated and reported; the others still contribute.
+- **Simulation**: a deterministic world (function of elapsed time and seed) for developing Phases 6–8 without the game.
 
 ## Application lifecycle
 
@@ -150,3 +174,8 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D17 | `PointerPath`, `BytePattern` and `ScanValue` parsing lives with these value types in Abstractions | They are data-contract value types (like `Guid.Parse`), shared by the module, the app config and tools |
 | D18 | Memory Inspection duplicates a few kernel32 P/Invoke declarations already in Windows Integration | Modules must not reference each other; a shared interop project can be introduced if duplication grows |
 | D19 | MemoryLab is a separate tool project that uses only Module 3's public DI entry point and interfaces | Analytics are usable without running the WPF app; no UI coupling |
+| D20 | Module 4's project/namespace is `GameStateProvider`, not `GameState` | A `LineageClassicHunter.GameState` namespace would hide the `GameState` model type for all `LineageClassicHunter.*` code |
+| D21 | Memory fields map to game state by naming convention (`GameStateFieldNames`) | No second mapping file to maintain; analysis-only fields simply use other names |
+| D22 | Providers are pulled (`Collect`) by a polling manager, not pushed | One deterministic merge per tick; the providers stay trivial snapshots of upstream modules |
+| D23 | The data source (Live / Simulation) is chosen at composition time | Live and simulated providers are never mixed in one state |
+| D24 | The polling loop is now duplicated in three modules | Recommended refactor: a shared hosting utility project; needs approval because modules currently depend only on Abstractions |

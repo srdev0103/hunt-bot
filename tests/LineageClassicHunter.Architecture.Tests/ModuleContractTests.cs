@@ -2,6 +2,7 @@ using System.Reflection;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Core.Application;
+using LineageClassicHunter.GameStateProvider.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.DependencyInjection;
@@ -55,6 +56,7 @@ public sealed class ModuleContractTests
         "IProcessMonitor", // Phase 2
         "IWindowTracker",  // Phase 2
         "IMemoryInspector", // Phase 3
+        "IGameStateProvider", // Phase 4
     ];
 
     /// <summary>
@@ -75,6 +77,7 @@ public sealed class ModuleContractTests
                 typeof(InMemoryActivitySink).Assembly,
                 typeof(WindowsIntegrationServiceCollectionExtensions).Assembly,
                 typeof(MemoryInspectionServiceCollectionExtensions).Assembly,
+                typeof(GameStateServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

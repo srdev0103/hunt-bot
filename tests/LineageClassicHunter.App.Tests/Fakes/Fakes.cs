@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
@@ -114,6 +115,24 @@ internal sealed class FakeMemoryInspector : IMemoryInspector
     }
 
     public MemoryInspectionSnapshot Refresh() => Current;
+}
+
+internal sealed class FakeGameStateProvider : IGameStateProvider
+{
+    public GameState Current { get; private set; } = GameState.Initial;
+
+    public event EventHandler<GameStateChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(GameState next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new GameStateChangedEventArgs(previous, next));
+    }
+
+    public GameState Refresh() => Current;
 }
 
 internal sealed class FakeActivityFeed(int capacity) : IActivityFeed
