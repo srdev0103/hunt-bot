@@ -21,6 +21,14 @@ internal static unsafe partial class NativeMethods
     internal const int ErrorInvalidParameter = 87;
     internal const int ErrorPartialCopy = 299;
     internal const int ErrorNoAccess = 998;
+    internal const int ErrorNotAllAssigned = 1300;
+
+    internal const uint TokenAdjustPrivileges = 0x0020;
+    internal const uint TokenQuery = 0x0008;
+    internal const uint SePrivilegeEnabled = 0x00000002;
+
+    /// <summary>The privilege that lets an elevated process open others it otherwise could not (standard debugger right).</summary>
+    internal const string SeDebugName = "SeDebugPrivilege";
 
     internal const uint MemCommit = 0x1000;
     internal const uint MemPrivate = 0x20000;
@@ -55,6 +63,28 @@ internal static unsafe partial class NativeMethods
         public uint State;
         public uint Protect;
         public uint Type;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Luid
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LuidAndAttributes
+    {
+        public Luid Luid;
+        public uint Attributes;
+    }
+
+    /// <summary>TOKEN_PRIVILEGES holding exactly one privilege (all we ever adjust).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct TokenPrivileges
+    {
+        public uint PrivilegeCount;
+        public LuidAndAttributes Privilege;
     }
 
     /// <summary>MODULEENTRY32W. Strings are UTF-16, declared as ushort buffers to keep the struct blittable.</summary>
@@ -101,4 +131,26 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("kernel32.dll", EntryPoint = "Module32NextW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool Module32Next(SafeFileHandle snapshot, ref ModuleEntry32W entry);
+
+    /// <summary>The pseudo-handle of the current process (constant -1; never needs closing).</summary>
+    [LibraryImport("kernel32.dll")]
+    internal static partial nint GetCurrentProcess();
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool OpenProcessToken(nint process, uint desiredAccess, out SafeAccessTokenHandle token);
+
+    [LibraryImport("advapi32.dll", EntryPoint = "LookupPrivilegeValueW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool LookupPrivilegeValue(string? systemName, string name, out Luid luid);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool AdjustTokenPrivileges(
+        SafeAccessTokenHandle token,
+        [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges,
+        in TokenPrivileges newState,
+        uint bufferLength,
+        nint previousState,
+        nint returnLength);
 }
