@@ -104,6 +104,7 @@ public static class CompositionRoot
         services.AddSingleton<IThemeService, WpfThemeService>();
         services.AddSingleton<ISettingsDialog, WpfSettingsDialog>();
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+        services.AddSingleton<ProcessSelectionViewModel>();
         services.AddSingleton<DashboardViewModel>();
         services.AddTransient<MainWindow>();
 

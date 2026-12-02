@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LineageClassicHunter.WindowsIntegration.Tests" />
+    <!-- System tests replace the native process API to simulate several game instances (decision K). -->
+    <InternalsVisibleTo Include="LineageClassicHunter.IntegrationTests" />
   </ItemGroup>
 
 </Project>

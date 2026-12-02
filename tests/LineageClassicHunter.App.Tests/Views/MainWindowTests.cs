@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Tests.Fakes;
 using LineageClassicHunter.App.Tests.Settings;
@@ -28,24 +29,28 @@ public sealed class MainWindowTests
         {
             var feed = new FakeActivityFeed(10);
             feed.Seed("seeded entry");
+            var processes = new FakeProcessMonitor();
+            var hunting = new FakeHuntingEngine();
+            using var selection = new ProcessSelectionViewModel(processes, new FakeWindowCandidates(), hunting, new ImmediateUiDispatcher());
             using var vm = new DashboardViewModel(
                 new FakeApplicationManager(),
                 feed,
-                new FakeProcessMonitor(),
+                processes,
                 new FakeWindowTracker(),
                 new FakeMemoryInspector(),
                 new FakeGameStateProvider(),
                 new FakeMonsterDetector(),
                 new FakeMonsterTracker(),
                 new FakeDecisionAdvisor(),
-                new FakeHuntingEngine(),
+                hunting,
                 new FakeSessionController(),
                 new FakeAutomationEngine(),
                 new FakeThemeService(),
                 new FakeSettingsDialog(),
                 new ImmediateUiDispatcher(),
                 new FrozenTimeProvider(),
-                Options.Create(new ApplicationSettings { Title = "Smoke Test" }));
+                Options.Create(new ApplicationSettings { Title = "Smoke Test" }),
+                selection);
 
             var window = new MainWindow(vm);
             try
@@ -75,7 +80,8 @@ public sealed class MainWindowTests
                 new FakeGameStateProvider(), new FakeMonsterDetector(), new FakeMonsterTracker(), new FakeDecisionAdvisor(),
                 new FakeHuntingEngine(), new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
                 new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
-                Options.Create(new ApplicationSettings { Title = "Palette" }));
+                Options.Create(new ApplicationSettings { Title = "Palette" }),
+                new ProcessSelectionViewModel(new FakeProcessMonitor(), new FakeWindowCandidates(), new FakeHuntingEngine(), new ImmediateUiDispatcher()));
 
             var window = new MainWindow(vm);
             var palette = new ResourceDictionary { Source = WpfThemeService.PaletteUri(dark: true) };
@@ -91,6 +97,44 @@ public sealed class MainWindowTests
                 Assert.Equal(((SolidColorBrush)palette["StatusGoodBrush"]).Color, ((SolidColorBrush)good.Fill).Color);
                 Assert.All(dots.Where(d => Equals(d.Tag, StatusTone.Inactive)),
                     d => Assert.Equal(((SolidColorBrush)palette["StatusInactiveBrush"]).Color, ((SolidColorBrush)d.Fill).Color));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void GameInstanceSelector_IsShownWithTheCandidates_OnlyWhenSeveralGamesRun()
+    {
+        RunOnStaThread(() =>
+        {
+            var processes = new FakeProcessMonitor();
+            var hunting = new FakeHuntingEngine();
+            using var selection = new ProcessSelectionViewModel(processes, new FakeWindowCandidates(), hunting, new ImmediateUiDispatcher());
+            using var vm = new DashboardViewModel(
+                new FakeApplicationManager(), new FakeActivityFeed(10), processes, new FakeWindowTracker(), new FakeMemoryInspector(),
+                new FakeGameStateProvider(), new FakeMonsterDetector(), new FakeMonsterTracker(), new FakeDecisionAdvisor(),
+                hunting, new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
+                new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
+                Options.Create(new ApplicationSettings { Title = "Selector" }), selection);
+
+            var window = new MainWindow(vm) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                var combo = Assert.Single(FindAll<System.Windows.Controls.ComboBox>(window),
+                    c => System.Windows.Automation.AutomationProperties.GetName(c) == "Game instance");
+                Assert.False(combo.IsVisible); // One game or none: no selector.
+
+                GameProcessInfo Instance(int pid) => new(pid, "lineage", 1, null, null, ProcessBitness.Bit64, false, null);
+                processes.Publish(new GameProcessSnapshot(GameProcessStatus.SelectionRequired, null, [Instance(1), Instance(2)], "Choose."));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+                Assert.True(combo.IsVisible);
+                Assert.Equal(2, combo.Items.Count);
             }
             finally
             {

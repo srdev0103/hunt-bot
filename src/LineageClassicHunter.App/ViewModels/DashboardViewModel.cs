@@ -80,8 +80,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ISettingsDialog settingsDialog,
         IUiDispatcher dispatcher,
         TimeProvider timeProvider,
-        IOptions<ApplicationSettings> settings)
+        IOptions<ApplicationSettings> settings,
+        ProcessSelectionViewModel processSelection)
     {
+        ArgumentNullException.ThrowIfNull(processSelection);
+        ProcessSelection = processSelection;
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(automation);
         ArgumentNullException.ThrowIfNull(theme);
@@ -217,6 +220,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     }
 
     public string GameProcessText => GameStatusFormatter.FormatProcess(GameProcess);
+
+    /// <summary>Game-instance selector, shown when several game processes are running (owned by the container).</summary>
+    public ProcessSelectionViewModel ProcessSelection { get; }
 
     public StatusTone GameProcessTone => StatusTones.Of(GameProcess);
 

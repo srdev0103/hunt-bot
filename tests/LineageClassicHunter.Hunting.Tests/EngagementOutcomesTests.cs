@@ -27,6 +27,14 @@ public sealed class EngagementOutcomesTests
     public void TargetStillTrackedAndAlive_IsNone() =>
         Assert.Equal(EngagementOutcome.None, Classify(Tracked(Monsters.Orc(hp: 0.1)), Monsters.Orc(hp: 0.2)));
 
+    [Fact]
+    public void TargetStillTrackedAndAlive_WhileTheGameStateIsUnavailable_IsLost() =>
+        Assert.Equal(EngagementOutcome.Lost, Classify(Tracked(Monsters.Orc(hp: 0.1)), Monsters.Orc(hp: 0.1), availableNow: false));
+
+    [Fact]
+    public void TargetSeenDead_WhileTheGameStateIsUnavailable_IsStillAConfirmedKill() =>
+        Assert.Equal(EngagementOutcome.ConfirmedKill, Classify(Tracked(Monsters.Orc(alive: false)), Monsters.Orc(hp: 0.1), availableNow: false));
+
     [Theory]
     [InlineData(false, 0.0)]  // Seen dead.
     [InlineData(true, 0.0)]   // Alive flag set but HP 0: still dead.

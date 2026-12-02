@@ -41,6 +41,10 @@ whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms
   (vanished while attacked, not confirmed) are never added to the confirmed count. Coloured dots: green = working,
   amber = needs attention or paused, red = failed or blocked, grey = off/idle.
 - **Game connection:** one dot per stage (process → window → memory → game state) so you can see where a problem is.
+- **Game instance selector** (inside *Game connection*, only when several game processes are running): pick the
+  instance by PID, start time and window title, then **Select**; **Clear** forgets the choice. Locked while a hunt is
+  running or paused. The Settings panel's window picker is different: it sets *how* the game is identified
+  (process name, title/class filters) and applies after a restart.
 - **Recent activity:** warnings in amber, errors in red; **Clear** empties the list (log files are kept).
 
 ### Settings panel and theme

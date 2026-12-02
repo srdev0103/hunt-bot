@@ -25,6 +25,7 @@ internal enum EngagementOutcome
 /// <remarks>
 /// <code>
 /// target still tracked, alive                          → None
+/// target still tracked, alive, game state unavailable  → Lost             (the engagement is dropped: no game data)
 /// target seen dead / HP 0          while Attacking     → ConfirmedKill    (otherwise Lost: not our kill)
 /// target vanished, last seen HP 0  while Attacking     → ConfirmedKill
 /// target vanished                  while not Attacking → Lost
@@ -56,9 +57,14 @@ internal static class EngagementOutcomes
         var target = tracking.Monsters.FirstOrDefault(m => m.TrackId == id);
         if (target is not null)
         {
-            return IsDead(target)
-                ? attacking ? EngagementOutcome.ConfirmedKill : EngagementOutcome.Lost
-                : EngagementOutcome.None;
+            if (IsDead(target))
+            {
+                return attacking ? EngagementOutcome.ConfirmedKill : EngagementOutcome.Lost;
+            }
+
+            // Without game data the engagement is dropped (the decision engine waits and clears its target). The tracker
+            // removes the target a moment later, possibly after this tick, so this is where the loss is counted.
+            return gameStateAvailableNow ? EngagementOutcome.None : EngagementOutcome.Lost;
         }
 
         var seen = lastSeen?.TrackId == id ? lastSeen : null;

@@ -151,6 +151,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Ellipse Grid.Row="0" Style="{StaticResource StatusDot}" Tag="{Binding GameProcessTone}" />
@@ -158,23 +159,54 @@
                 <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameProcessText}"
                            ToolTip="{Binding GameProcess.Detail}" AutomationProperties.Name="Game process" />
 
-                <Ellipse Grid.Row="1" Style="{StaticResource StatusDot}" Tag="{Binding GameWindowTone}" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game window" />
-                <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameWindowText}"
+                <!-- Game-instance selector: only when several game processes are running -->
+                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,2,0,6" DataContext="{Binding ProcessSelection}">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsVisible}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Style="{StaticResource HintText}" Text="{Binding Hint}" Margin="0,0,0,4"
+                               AutomationProperties.Name="Game instance hint" />
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets"
+                                Command="{Binding RefreshCommand}" ToolTip="Refresh window titles" Margin="4,0,0,0"
+                                AutomationProperties.Name="Refresh game instances" />
+                        <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearCommand}" Margin="4,0,0,0" Padding="10,2"
+                                ToolTip="Forget the chosen instance (a choice is required again while several are running)"
+                                AutomationProperties.Name="Clear game instance" />
+                        <Button DockPanel.Dock="Right" Content="Select" Command="{Binding SelectCommand}" Margin="6,0,0,0" Padding="10,2"
+                                ToolTip="Hunt in this game instance"
+                                AutomationProperties.Name="Select game instance" />
+                        <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
+                                  DisplayMemberPath="DisplayText" AutomationProperties.Name="Game instance" />
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource HintText}" Text="{Binding Message}" Margin="0,4,0,0"
+                               AutomationProperties.Name="Game instance message" />
+                </StackPanel>
+
+                <Ellipse Grid.Row="2" Style="{StaticResource StatusDot}" Tag="{Binding GameWindowTone}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game window" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameWindowText}"
                            ToolTip="{Binding GameWindow.Window.Title}" AutomationProperties.Name="Game window" />
 
-                <Ellipse Grid.Row="2" Style="{StaticResource StatusDot}" Tag="{Binding MemoryTone}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource LabelText}" Text="Memory" />
-                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MemoryText}"
+                <Ellipse Grid.Row="3" Style="{StaticResource StatusDot}" Tag="{Binding MemoryTone}" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource LabelText}" Text="Memory" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MemoryText}"
                            ToolTip="{Binding Memory.Detail}" AutomationProperties.Name="Memory" />
 
-                <Ellipse Grid.Row="3" Style="{StaticResource StatusDot}" Tag="{Binding GameStateTone}" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game state" />
-                <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
+                <Ellipse Grid.Row="4" Style="{StaticResource StatusDot}" Tag="{Binding GameStateTone}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource LabelText}" Text="Game state" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
                            ToolTip="{Binding GameStateIssuesText}" AutomationProperties.Name="Game state" />
 
-                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource LabelText}" Text="Monsters" />
-                <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
+                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource LabelText}" Text="Monsters" />
+                <TextBlock Grid.Row="5" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
                            ToolTip="{Binding DetectionText}" AutomationProperties.Name="Monsters" />
             </Grid>
         </Expander>

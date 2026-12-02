@@ -33,6 +33,7 @@ public sealed class DashboardViewModelTests
     private readonly FakeAutomationEngine _automation = new();
     private readonly FakeThemeService _theme = new();
     private readonly FakeSettingsDialog _settingsDialog = new();
+    private ProcessSelectionViewModel? _processSelection;
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -52,7 +53,8 @@ public sealed class DashboardViewModelTests
             _settingsDialog,
             dispatcher ?? new ImmediateUiDispatcher(),
             _time,
-            Options.Create(new ApplicationSettings { Title = "Test Title" }));
+            Options.Create(new ApplicationSettings { Title = "Test Title" }),
+            _processSelection = new ProcessSelectionViewModel(_processMonitor, new FakeWindowCandidates(), _hunting, dispatcher ?? new ImmediateUiDispatcher()));
 
     [Theory]
     [InlineData(HuntingState.Idle, true, false, false, false)]
@@ -364,6 +366,7 @@ public sealed class DashboardViewModelTests
 
         vm.Dispose();
         vm.Dispose(); // idempotent
+        _processSelection!.Dispose(); // The selector is owned by the container, not by the dashboard; it unsubscribes itself.
         Assert.False(_theme.HasSubscribers);
 
         Assert.False(_manager.HasSubscribers);

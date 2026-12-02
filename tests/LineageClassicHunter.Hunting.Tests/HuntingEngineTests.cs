@@ -481,16 +481,24 @@ public sealed class HuntingEngineTests
     }
 
     [Fact]
-    public void VanishedOnTheTickAfterTheGameStateCameBack_IsLost()
+    public void GameStateUnavailable_BeforeTheTrackerDropsTheTarget_IsLost_ExactlyOnce()
     {
         using var engine = Attacking(Monsters.Orc(hp: 0.1));
         _gameState.Current = FakeGameState.Unavailable();
-        engine.Tick(); // Target still tracked (e.g. visually) while the game state is unavailable.
+        _decisions.Always(DecisionAction.Wait); // Like the real engine: no game data, so it waits and drops its target.
+
+        engine.Tick(); // The tracker has not removed the target yet (it reacts to the game-state event a moment later).
+        Assert.Equal((0, 0, 1), Counts(engine));
+
+        _tracker.Set();
+        engine.Tick(); // Now it is gone too: not counted again.
+        Assert.Equal((0, 0, 1), Counts(engine));
 
         _gameState.Current = FakeGameState.Ready();
-        _tracker.Set();
-        engine.Tick();
-
+        var orc = Monsters.Orc(hp: 0.1);
+        _tracker.Set(orc);
+        _decisions.Always(DecisionAction.Attack, orc);
+        engine.Tick(); // The game is back: a new engagement, nothing counted.
         Assert.Equal((0, 0, 1), Counts(engine));
     }
 

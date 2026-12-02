@@ -81,10 +81,33 @@ internal sealed class FakeProcessMonitor : IProcessMonitor
 
     public GameProcessSnapshot Refresh() => Current;
 
-    public bool SelectProcess(int processId) => false;
+    /// <summary>Process IDs passed to <see cref="SelectProcess"/>, in order.</summary>
+    public List<int> Selected { get; } = [];
+
+    public int ClearCount { get; private set; }
+
+    /// <summary>
+    /// Like the real monitor: selecting a current candidate succeeds and publishes it as Running; anything else fails.
+    /// </summary>
+    public bool SelectProcess(int processId)
+    {
+        Selected.Add(processId);
+        var match = Current.Candidates.FirstOrDefault(c => c.ProcessId == processId);
+        if (match is null)
+        {
+            return false;
+        }
+
+        Publish(new GameProcessSnapshot(GameProcessStatus.Running, match, Current.Candidates, null));
+        return true;
+    }
 
     public void ClearSelection()
     {
+        ClearCount++;
+        Publish(Current.Candidates.Count > 1
+            ? new GameProcessSnapshot(GameProcessStatus.SelectionRequired, null, Current.Candidates, "Choose one.")
+            : Current);
     }
 }
 
@@ -300,7 +323,16 @@ internal sealed class FakeWindowCandidates : IWindowCandidateProvider
 {
     public List<WindowCandidate> Candidates { get; } = [];
 
-    public IReadOnlyList<WindowCandidate> GetCandidates() => [.. Candidates];
+    public int Calls { get; private set; }
+
+    /// <summary>When set, <see cref="GetCandidates"/> throws it (window enumeration failed).</summary>
+    public Exception? Throw { get; set; }
+
+    public IReadOnlyList<WindowCandidate> GetCandidates()
+    {
+        Calls++;
+        return Throw is null ? [.. Candidates] : throw Throw;
+    }
 }
 
 /// <summary>Records <see cref="ISettingsService.SetValue"/> calls; optionally fails them.</summary>

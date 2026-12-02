@@ -246,7 +246,7 @@ the engagement from evidence only (D56):
 |---|---|
 | Seen dead / HP 0 while **Attacking** (or last seen with HP 0, then vanished) | **Confirmed kill** |
 | Vanished while Attacking, game state available on this and the previous tick, last known HP unknown or ≤ `VanishedKillMaxHpRatio` | **Probable kill** |
-| Vanished or died while not Attacking; vanished around an unavailable game state (the tracker drops memory tracks then) or after a pause; last known HP above the threshold | **Lost** |
+| Vanished or died while not Attacking; game state unavailable while engaged (even if the tracker has not dropped the target yet); vanished around an unavailable game state or after a pause; last known HP above the threshold | **Lost** |
 
 A target switched away from or abandoned while still alive is none of these. Confirmed and probable kills are followed by
 `PostKillRecoverySeconds` of Recovery (healing is still allowed); a lost target is not.
@@ -304,6 +304,8 @@ interfaces and marshal events with `IUiDispatcher`.
 ```
 MainWindow ── DashboardViewModel ──► every module's snapshot + Changed event (read-only)
    │                │                IHuntingSessionController (Start/Pause/Resume/Stop)
+   │                ├──► ProcessSelectionViewModel ──► IProcessMonitor.SelectProcess / ClearSelection (game instance)
+   │                │                                  IWindowCandidateProvider (window titles), IHuntingEngine (lock)
    │                ├──► IThemeService (WpfThemeService)     ──► Application.ThemeMode + Themes/{Light,Dark}.xaml
    │                └──► ISettingsDialog (WpfSettingsDialog) ──► SettingsWindow ── SettingsViewModel
    │                                                                   ├──► ISettingsService (UserSettingsService)
@@ -312,8 +314,15 @@ MainWindow ── DashboardViewModel ──► every module's snapshot + Changed
 ```
 
 **Layout.** Header (title, application status, theme toggle, Settings) → Hunting card (state, target, kills, runtime,
-automation) → Start/Pause/Resume/Stop → "Game connection" (process, window, memory, game state, monsters; collapsible)
-→ activity log (level-coloured, Clear).
+automation) → Start/Pause/Resume/Stop → "Game connection" (process, game-instance selector, window, memory, game state,
+monsters; collapsible) → activity log (level-coloured, Clear).
+
+**Game-instance selection (spec 6.3, D57).** When several processes match the configured names, `IProcessMonitor`
+reports `SelectionRequired` and no game data flows. The selector (shown only with more than one candidate) lists each
+instance (PID, start time, window title matched by PID, restricted flag); *Select* calls `SelectProcess`, *Clear* calls
+`ClearSelection`. Both are disabled while a hunt is active or paused, so the game is never switched under a running hunt.
+The choice lives in the process monitor (process ID + start time) and is dropped when that process exits; with one
+instance left, it is selected automatically. Window choice within the process stays automatic.
 
 **Status indicators.** `StatusTones` maps each snapshot to `Inactive`/`Good`/`Warning`/`Error`; the view maps tones to
 palette brushes (`StatusDot` style). The mapping is pure and unit-tested.
@@ -345,6 +354,8 @@ ScriptedWorld (IGameStateDataProvider, priority 1000) ──► Game State ─�
       ▲  hits / moves / heals                                                                              │
       └──────────────── RecordingInputSender (replaces the SendInput sender; decodes raw INPUT events) ◄───────┘
 FakeGameWindow (IWindowTracker): the game window, always "foreground" unless a test says otherwise
+FakeNativeProcessApi (INativeProcessApi, Windows Integration's lowest layer): a controlled process list, e.g. two game
+                     instances, under the real ProcessMonitor (process-selection tests; IVT, D57)
 ```
 
 The scripted world converts each click back to a world position with the application's own `ScreenProjection`: a
@@ -444,3 +455,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D54 | A failing game-state provider is reported as a **Warning** (was Error) | Found by integration testing: one broken supplementary provider kept the state Partial and stopped hunting although the main provider's data was complete and valid. A failing sole provider still leaves core data missing, so the state is not Ready |
 | D55 | Correction C1 (approved): stuck detection measures progress against a baseline (`TargetLock.BaselineHpRatio` / `BaselineDistance`, renamed from `LastHpRatio` / `LastDistance`); new `TargetLock.LastInRangeAt` (optional, trailing) and `Decision:UnknownHpAttackTimeoutSeconds` (default 60 s, `0` = off) | Found by the audit: progress was compared tick to tick, so slow approaches never counted, and a target in range with unknown HP was abandoned after 8 s although being attacked. `LastInRangeAt` was added during implementation: without it, an unknown-HP monster stepping back after a long fight was abandoned instantly |
 | D56 | Correction C2 (approved): `HuntingStatistics.Kills` renamed to `ConfirmedKills`; added `ProbableKills`, `TargetsLost` (trailing, defaults 0) and computed `EstimatedKills`; `Hunting:VanishedKillMaxHpRatio` (0.5) | Found by the audit: every vanished target counted as a kill, including a transiently unavailable game state and monsters leaving the object list. The three counts are exclusive, and probable kills are never counted as confirmed |
+| D57 | Correction C3 (approved): runtime game-instance selection on the dashboard via a separate `ProcessSelectionViewModel` that calls the existing `IProcessMonitor.SelectProcess` / `ClearSelection` (no contract change); `WindowsIntegration` grants `InternalsVisibleTo` to `IntegrationTests` (for `INativeProcessApi`) | Found by the audit: `SelectProcess` had no caller, so with several game instances `SelectionRequired` was a dead end. A separate view model keeps the dashboard focused; selection is locked during a hunt. While testing C3, a C2 race was found and fixed: a target still tracked when the game state became unavailable was dropped unclassified; it is now counted as lost |
