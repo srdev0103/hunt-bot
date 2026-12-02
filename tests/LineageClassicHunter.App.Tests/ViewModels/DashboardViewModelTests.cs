@@ -36,6 +36,7 @@ public sealed class DashboardViewModelTests
     private readonly FakeSettingsDialog _settingsDialog = new();
     private ProcessSelectionViewModel? _processSelection;
     private readonly FakeDiagnosticsDialog _diagnosticsDialog = new();
+    private readonly FakeCalibrationDialog _calibrationDialog = new();
     private readonly FakeStatisticsMonitor _statistics = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
@@ -59,7 +60,8 @@ public sealed class DashboardViewModelTests
             Options.Create(new ApplicationSettings { Title = "Test Title" }),
             _processSelection = new ProcessSelectionViewModel(_processMonitor, new FakeWindowCandidates(), _hunting, dispatcher ?? new ImmediateUiDispatcher()),
             _diagnosticsDialog,
-            _statistics);
+            _statistics,
+            _calibrationDialog);
 
     [Theory]
     [InlineData(HuntingState.Idle, true, false, false, false)]
@@ -539,6 +541,51 @@ public sealed class DashboardViewModelTests
 
         Assert.Equal(2, _settingsDialog.Shown);
         Assert.Equal(SettingsViewModel.RestartNotice, vm.ControlMessage);
+    }
+
+    [Fact]
+    public void AfterSavingSettings_TheRestartNotice_StaysWhenAHuntCommandReplacesTheControlMessage()
+    {
+        using var vm = Create();
+        Assert.Null(vm.PendingRestartText);
+
+        _settingsDialog.Result = true;
+        vm.OpenSettingsCommand.Execute(null);
+        _session.NextResult = HuntingCommandResult.Ok("Hunting started.");
+        vm.StartCommand.Execute(null);
+
+        Assert.Equal("Hunting started.", vm.ControlMessage);
+        Assert.Equal(DashboardViewModel.PendingRestartNotice, vm.PendingRestartText);
+    }
+
+    [Fact]
+    public void Calibration_OpensTheWindow_AndASaveThereShowsTheRestartNotice()
+    {
+        using var vm = Create();
+
+        vm.OpenCalibrationCommand.Execute(null);
+        Assert.Equal(1, _calibrationDialog.Shown);
+        Assert.Null(vm.PendingRestartText);
+
+        _calibrationDialog.OnSaved!();
+
+        Assert.Equal(DashboardViewModel.PendingRestartNotice, vm.PendingRestartText);
+    }
+
+    [Fact]
+    public void AnAssumedScreenOnlyPosition_IsShownInTheGameStateRow()
+    {
+        using var vm = Create();
+
+        _gameState.Publish(GameState.Initial with
+        {
+            Sequence = 1,
+            Status = GameStateStatus.Partial,
+            Player = new PlayerState { Position = PlayerRelative.Origin },
+            ValueSources = new PlayerValueSources(null, null, GameDataSourceKind.PlayerRelative),
+        });
+
+        Assert.Equal("Partial · screen-only position", vm.GameStateText);
     }
 
     [Fact]

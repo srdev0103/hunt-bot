@@ -52,7 +52,7 @@ public sealed class MainWindowTests
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }),
                 selection,
                 new FakeDiagnosticsDialog(),
-                new FakeStatisticsMonitor());
+                new FakeStatisticsMonitor(), new FakeCalibrationDialog());
 
             var window = new MainWindow(vm);
             try
@@ -84,7 +84,7 @@ public sealed class MainWindowTests
                 new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
                 Options.Create(new ApplicationSettings { Title = "Palette" }),
                 new ProcessSelectionViewModel(new FakeProcessMonitor(), new FakeWindowCandidates(), new FakeHuntingEngine(), new ImmediateUiDispatcher()),
-                new FakeDiagnosticsDialog(), new FakeStatisticsMonitor());
+                new FakeDiagnosticsDialog(), new FakeStatisticsMonitor(), new FakeCalibrationDialog());
 
             var window = new MainWindow(vm);
             var palette = new ResourceDictionary { Source = WpfThemeService.PaletteUri(dark: true) };
@@ -121,7 +121,7 @@ public sealed class MainWindowTests
                 new FakeGameStateProvider(), new FakeMonsterDetector(), new FakeMonsterTracker(), new FakeDecisionAdvisor(),
                 hunting, new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
                 new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
-                Options.Create(new ApplicationSettings { Title = "Selector" }), selection, new FakeDiagnosticsDialog(), new FakeStatisticsMonitor());
+                Options.Create(new ApplicationSettings { Title = "Selector" }), selection, new FakeDiagnosticsDialog(), new FakeStatisticsMonitor(), new FakeCalibrationDialog());
 
             var window = new MainWindow(vm) { ShowActivated = false };
             try
@@ -181,6 +181,36 @@ public sealed class MainWindowTests
             }
 
             Assert.False(runtime.HasSubscribers); // Closing the window disposes its view model.
+        });
+    }
+
+    [Fact]
+    public void CalibrationWindow_LoadsXaml_AndShowsACapturedFrame()
+    {
+        using var folder = new SettingsTestFolder();
+        RunOnStaThread(() =>
+        {
+            var frame = new Abstractions.Detection.CapturedFrame(64, 48, new byte[64 * 48 * 3]);
+            var calibration = new FakeScreenCalibration { Next = new Abstractions.Detection.CalibrationCapture(frame, null) };
+            var vm = new CalibrationViewModel(calibration, new UserSettingsService(folder.Files), _ => Task.CompletedTask);
+            var window = new CalibrationWindow(vm) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                vm.CaptureCommand.ExecuteAsync().GetAwaiter().GetResult();
+                vm.Selection = new Abstractions.Geometry.ScreenRectangle(4, 4, 20, 10);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+                var image = Assert.Single(FindAll<System.Windows.Controls.Image>(window));
+                var source = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(image.Source);
+                Assert.Equal((64, 48), (source.PixelWidth, source.PixelHeight));
+                var box = Assert.IsType<System.Windows.Shapes.Rectangle>(window.FindName("SelectionBox"));
+                Assert.Equal((Visibility.Visible, 20.0, 10.0), (box.Visibility, box.Width, box.Height));
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 

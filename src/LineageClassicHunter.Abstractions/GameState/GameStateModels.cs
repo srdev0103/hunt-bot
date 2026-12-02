@@ -30,6 +30,25 @@ public enum GameDataSourceKind
 
     /// <summary>Deterministic simulation for development and testing.</summary>
     Simulation,
+
+    /// <summary>
+    /// Not a provider: no source knows the player's position, so it is <b>assumed</b> at the screen anchor
+    /// (<see cref="PlayerRelative.Origin"/>, <c>GameState:PlayerRelativeWhenPositionUnknown</c>). Only used in
+    /// <see cref="PlayerValueSources.Position"/>.
+    /// </summary>
+    PlayerRelative,
+}
+
+/// <summary>
+/// Player-relative (screen-only) coordinates: when no source supplies the player's position (e.g. memory reads are
+/// denied), the player is placed at <see cref="Origin"/>, which the screen projection maps to the player's anchor point in
+/// the game view. Monsters found on screen are then positioned relative to the player, so distances and clicks work, but
+/// the coordinates move with the player: they are not world coordinates.
+/// </summary>
+public static class PlayerRelative
+{
+    /// <summary>The assumed player position (no map).</summary>
+    public static WorldPosition Origin { get; } = new(0, 0);
 }
 
 /// <summary>A position in game-world coordinates.</summary>

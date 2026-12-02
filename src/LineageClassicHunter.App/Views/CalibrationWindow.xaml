@@ -1,0 +1,90 @@
+<Window x:Class="LineageClassicHunter.App.Views.CalibrationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:LineageClassicHunter.App.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:CalibrationViewModel, IsDesignTimeCreatable=False}"
+        Title="Screen calibration"
+        Width="1180" Height="900" MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        UseLayoutRounding="True"
+        FontFamily="Segoe UI" FontSize="12">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/LineageClassicHunter;component/Themes/Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Capture -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Left" Content="Capture game window" Padding="14,4" Click="OnCaptureClick"
+                    AutomationProperties.Name="Capture game window"
+                    ToolTip="This window hides, counts down, captures the visible game window and comes back." />
+            <TextBlock DockPanel.Dock="Left" Text="Delay (s)" VerticalAlignment="Center" Margin="14,0,6,0" />
+            <TextBox DockPanel.Dock="Left" Width="40" Text="{Binding CaptureDelaySeconds, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="Capture delay" />
+            <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Margin="14,0,0,0" Style="{StaticResource HintText}"
+                       AutomationProperties.Name="Selection" />
+        </DockPanel>
+
+        <!-- The capture at 1:1 scale, with the selection drawn on top -->
+        <Border Grid.Row="1" BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <Grid x:Name="Surface" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="Cross"
+                      MouseLeftButtonDown="OnSurfaceMouseDown" MouseMove="OnSurfaceMouseMove" MouseLeftButtonUp="OnSurfaceMouseUp">
+                    <Image x:Name="Capture" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                    <Canvas IsHitTestVisible="False">
+                        <Rectangle x:Name="SelectionBox" Stroke="#FF00E5FF" StrokeThickness="1" Fill="#2200E5FF" Visibility="Collapsed" />
+                    </Canvas>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+
+        <!-- What to do with the selection -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="200" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Monster name" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding TemplateName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Monster name"
+                         ToolTip="The label the detection reports, e.g. the monster's name. Select the monster tightly." />
+                <Button Grid.Column="2" Content="Save as monster template" Padding="12,4" Margin="8,0,0,0"
+                        Command="{Binding SaveTemplateCommand}" />
+                <Button Grid.Column="4" Content="Use as HP bar" Padding="12,4" Margin="8,0,0,0" Command="{Binding UseAsHpBarCommand}"
+                        ToolTip="Select the HP bar only, while it is full; its region and colour are saved." />
+                <Button Grid.Column="5" Content="Use as MP bar" Padding="12,4" Margin="8,0,0,0" Command="{Binding UseAsMpBarCommand}"
+                        ToolTip="Select the MP bar only, while it is full; its region and colour are saved." />
+            </Grid>
+        </Border>
+
+        <!-- Result -->
+        <StackPanel Grid.Row="3" Margin="0,8,0,0">
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" AutomationProperties.Name="Status" />
+            <TextBlock Text="{Binding Errors}" TextWrapping="Wrap" Foreground="{DynamicResource StatusErrorBrush}"
+                       AutomationProperties.Name="Errors" />
+            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="Saved to your user settings; restart the application to apply. Templates are images of monsters as the game draws them: capture a few (different poses) for reliable detection." />
+        </StackPanel>
+    </Grid>
+</Window>

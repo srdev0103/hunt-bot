@@ -86,6 +86,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Select game window" />
@@ -126,6 +127,8 @@
 
                             <CheckBox Grid.Row="5" Grid.Column="1" Content="Memory inspection" IsChecked="{Binding MemoryInspectionEnabled}" />
                             <CheckBox Grid.Row="6" Grid.Column="1" Content="Visual detection (OpenCV)" IsChecked="{Binding DetectionEnabled}" />
+                            <CheckBox Grid.Row="7" Grid.Column="1" Content="Screen-only position (when memory gives none)" IsChecked="{Binding PlayerRelativeEnabled}"
+                                      ToolTip="If memory cannot supply the player's position (e.g. access denied), assume the player at the centre of the game view and measure monsters from there." />
                         </Grid>
                     </StackPanel>
                 </Border>

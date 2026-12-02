@@ -82,6 +82,11 @@ public static class GameStatusFormatter
                 : state.Player.MaxHp is { } maxHp ? $"HP {hp}/{maxHp}" : $"HP {hp}");
         }
 
+        if (state.ValueSources.Position == GameDataSourceKind.PlayerRelative)
+        {
+            parts.Add("screen-only position");
+        }
+
         if (state.Monsters.Count > 0)
         {
             parts.Add($"{state.Monsters.Count(m => m.IsAlive)} monster(s)");

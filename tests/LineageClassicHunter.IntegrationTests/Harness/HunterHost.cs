@@ -41,6 +41,13 @@ internal enum WorldExposure
 
     /// <summary>With a memory exposure: leave HP out of memory, so the screen is the only HP source.</summary>
     MemoryWithoutHp = 32,
+
+    /// <summary>
+    /// With <see cref="Screen"/>: like a client whose memory cannot be read. The real Windows Integration finds this
+    /// process, memory inspection is off, nothing supplies the player's position, and the application runs in
+    /// player-relative mode (<c>GameState:PlayerRelativeWhenPositionUnknown</c>).
+    /// </summary>
+    ScreenOnly = 64,
 }
 
 /// <summary>
@@ -136,9 +143,10 @@ internal sealed class HunterHost : IAsyncDisposable
         WorldExposure exposure = WorldExposure.Direct,
         IEnumerable<string>? screenLabels = null)
     {
-        if (useGame && exposure.HasFlag(WorldExposure.Screen) && !exposure.HasFlag(WorldExposure.Direct) && !exposure.HasFlag(WorldExposure.MemoryPlayer))
+        if (useGame && exposure.HasFlag(WorldExposure.Screen) && !exposure.HasFlag(WorldExposure.Direct) && !exposure.HasFlag(WorldExposure.MemoryPlayer)
+            && !exposure.HasFlag(WorldExposure.ScreenOnly))
         {
-            throw new ArgumentException("The screen shows monsters only; the player must come from memory or the direct provider.", nameof(exposure));
+            throw new ArgumentException("The screen shows monsters only; the player must come from memory or the direct provider, or use ScreenOnly.", nameof(exposure));
         }
 
         var folder = Path.Combine(Path.GetTempPath(), "LineageClassicHunter.IntegrationTests", Guid.NewGuid().ToString("N"));
@@ -156,6 +164,13 @@ internal sealed class HunterHost : IAsyncDisposable
         foreach (var (key, value) in (memory?.Settings() ?? new Dictionary<string, string?>()).Concat(screen?.Settings() ?? new Dictionary<string, string?>()))
         {
             values[key] = value;
+        }
+
+        if (useGame && exposure.HasFlag(WorldExposure.ScreenOnly))
+        {
+            values["WindowsIntegration:GameProcessNames:0"] = GameMemoryImage.ProcessName;
+            values["MemoryInspection:Enabled"] = "false";
+            values["GameState:PlayerRelativeWhenPositionUnknown"] = "true";
         }
 
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())

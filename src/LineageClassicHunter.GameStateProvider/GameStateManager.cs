@@ -21,6 +21,7 @@ internal sealed partial class GameStateManager : IGameStateProvider
     private readonly Lock _sync = new();
     private readonly HashSet<string> _failingProviders = new(StringComparer.Ordinal);
     private readonly VisualStateVerifier _verifier;
+    private readonly bool _playerRelativeWhenPositionUnknown;
     private GameStateModel _current = GameStateModel.Initial;
 
     public GameStateManager(
@@ -37,6 +38,7 @@ internal sealed partial class GameStateManager : IGameStateProvider
         _timeProvider = timeProvider;
         _logger = logger;
         _verifier = new VisualStateVerifier(settings?.Value.VisualVerification ?? new VisualVerificationSettings());
+        _playerRelativeWhenPositionUnknown = settings?.Value.PlayerRelativeWhenPositionUnknown ?? false;
     }
 
     /// <summary>Registered providers, highest priority first.</summary>
@@ -87,13 +89,23 @@ internal sealed partial class GameStateManager : IGameStateProvider
         var merged = GameStateMerger.Merge(inputs);
         merged.Issues.AddRange(verificationIssues);
         var (player, monsters) = GameStateValidator.Validate(merged.Player, merged.Monsters, merged.Issues);
-        var status = GameStateValidator.DetermineStatus(merged.AnyAvailable, merged.Client, player, merged.Issues);
 
         // A value removed by validation no longer has a source.
+        var positionSource = player.Position is null ? null : merged.Sources.Position;
+
+        // Screen-only play: no source knows the position, so the player is assumed at the screen anchor. A real position
+        // (memory, simulation) always wins; without a game window there is no screen to be relative to.
+        if (_playerRelativeWhenPositionUnknown && player.Position is null && merged.Client.IsWindowAvailable)
+        {
+            player = player with { Position = PlayerRelative.Origin };
+            positionSource = GameDataSourceKind.PlayerRelative;
+        }
+
+        var status = GameStateValidator.DetermineStatus(merged.AnyAvailable, merged.Client, player, merged.Issues);
         var sources = new PlayerValueSources(
             player.Hp is null ? null : merged.Sources.Hp,
             player.Mp is null ? null : merged.Sources.Mp,
-            player.Position is null ? null : merged.Sources.Position);
+            positionSource);
         return new GameStateModel(previous.Sequence, previous.Timestamp, status, merged.Client, player, monsters, merged.Issues, merged.Providers)
         {
             ValueSources = sources,

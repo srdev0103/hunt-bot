@@ -27,6 +27,7 @@ public sealed class SettingsViewModel : ObservableObject
     internal const string DataSourceKey = "GameState:DataSource";
     internal const string MemoryEnabledKey = "MemoryInspection:Enabled";
     internal const string DetectionEnabledKey = "Detection:Enabled";
+    internal const string PlayerRelativeKey = "GameState:PlayerRelativeWhenPositionUnknown";
     internal const string AttackRangeKey = "Decision:AttackRange";
     internal const string MaxTargetDistanceKey = "Decision:MaxTargetDistance";
     internal const string LeashDistanceKey = "Decision:LeashDistance";
@@ -58,7 +59,7 @@ public sealed class SettingsViewModel : ObservableObject
         ProjectionModeKey, TileWidthKey, TileHeightKey, PlayerScreenXKey, PlayerScreenYKey,
     ];
 
-    private static readonly string[] FlagKeys = [MemoryEnabledKey, DetectionEnabledKey, AutomationEnabledKey];
+    private static readonly string[] FlagKeys = [MemoryEnabledKey, DetectionEnabledKey, AutomationEnabledKey, PlayerRelativeKey];
 
     private static readonly char[] ListSeparators = [',', ';', '\r', '\n'];
 
@@ -165,6 +166,12 @@ public sealed class SettingsViewModel : ObservableObject
     public bool MemoryInspectionEnabled { get => _flags[MemoryEnabledKey]; set => SetFlag(MemoryEnabledKey, value); }
 
     public bool DetectionEnabled { get => _flags[DetectionEnabledKey]; set => SetFlag(DetectionEnabledKey, value); }
+
+    /// <summary>Screen-only play: assume the player at the screen anchor when no position is known (e.g. memory denied).</summary>
+    public bool PlayerRelativeEnabled { get => _flags[PlayerRelativeKey]; set => SetFlag(PlayerRelativeKey, value); }
+
+    /// <summary>Modules default to enabled; the screen-only position defaults to off.</summary>
+    private static bool FlagDefault(string key) => !string.Equals(key, PlayerRelativeKey, StringComparison.OrdinalIgnoreCase);
 
     // ---- Targeting and survival ----
     public string AttackRange { get => Text(AttackRangeKey); set => SetText(AttackRangeKey, value); }
@@ -349,7 +356,7 @@ public sealed class SettingsViewModel : ObservableObject
         {
             foreach (var key in FlagKeys)
             {
-                _flags.TryAdd(key, true);
+                _flags.TryAdd(key, FlagDefault(key));
             }
 
             _canSave = false;
@@ -368,7 +375,7 @@ public sealed class SettingsViewModel : ObservableObject
 
         foreach (var key in FlagKeys)
         {
-            _flags[key] = !bool.TryParse(configuration[key], out var flag) || flag; // Modules default to enabled.
+            _flags[key] = bool.TryParse(configuration[key], out var flag) ? flag : FlagDefault(key);
         }
 
         GameProcessNames = JoinList(configuration, GameProcessNamesKey);

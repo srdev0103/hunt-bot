@@ -3,6 +3,7 @@ using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Geometry;
+using LineageClassicHunter.Detection.Calibration;
 using LineageClassicHunter.Detection.Capture;
 using LineageClassicHunter.Detection.Configuration;
 using LineageClassicHunter.Detection.ScreenAnalysis;
@@ -38,6 +39,7 @@ public static class DetectionServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IScreenCapture, GdiScreenCapture>();
         services.TryAddSingleton<IMonsterDetector, MonsterDetector>();
+        services.TryAddSingleton<IScreenCalibration, ScreenCalibration>(); // Calibration window (templates, bar colours).
 
         services.TryAddSingleton<DetectionModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<DetectionModule>());

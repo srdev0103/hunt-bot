@@ -29,9 +29,27 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal("Isometric", vm.ProjectionMode);
         Assert.Equal(string.Empty, vm.PlayerScreenX);
         Assert.True(vm.AutomationEnabled && vm.MemoryInspectionEnabled && vm.DetectionEnabled);
+        Assert.False(vm.PlayerRelativeEnabled); // Screen-only position is opt-in.
         Assert.True(vm.SaveCommand.CanExecute(null));
         Assert.Null(vm.Errors);
         Assert.Equal(_folder.UserFile, vm.UserSettingsPath);
+    }
+
+    [Fact]
+    public void ScreenOnlyPosition_IsSavedWhenTurnedOn_AndNotStoredWhenLeftAtTheDefault()
+    {
+        var vm = Create();
+        Assert.True(vm.Save());
+        Assert.False(_folder.UserValues().ContainsKey(SettingsViewModel.PlayerRelativeKey));
+
+        vm.PlayerRelativeEnabled = true;
+        vm.MemoryInspectionEnabled = false;
+        Assert.True(vm.Save());
+
+        var values = _folder.UserValues();
+        Assert.Equal("true", values[SettingsViewModel.PlayerRelativeKey], ignoreCase: true);
+        Assert.Equal("false", values[SettingsViewModel.MemoryEnabledKey], ignoreCase: true);
+        Assert.True(Create().PlayerRelativeEnabled); // Reopened: read back from the user file.
     }
 
     [Fact]

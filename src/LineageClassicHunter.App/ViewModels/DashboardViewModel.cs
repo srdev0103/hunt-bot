@@ -62,6 +62,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private HuntingSnapshot _huntingSnapshot;
     private AutomationSnapshot _automationSnapshot;
     private string? _controlMessage;
+    private string? _pendingRestartText;
     private readonly IHuntingStatisticsMonitor _statistics;
     private bool _disposed;
 
@@ -85,14 +86,17 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IOptions<ApplicationSettings> settings,
         ProcessSelectionViewModel processSelection,
         IDiagnosticsDialog diagnosticsDialog,
-        IHuntingStatisticsMonitor statistics)
+        IHuntingStatisticsMonitor statistics,
+        ICalibrationDialog calibrationDialog)
     {
         ArgumentNullException.ThrowIfNull(processSelection);
         ArgumentNullException.ThrowIfNull(diagnosticsDialog);
         ArgumentNullException.ThrowIfNull(statistics);
+        ArgumentNullException.ThrowIfNull(calibrationDialog);
         ProcessSelection = processSelection;
         _statistics = statistics;
         OpenDiagnosticsCommand = new RelayCommand(diagnosticsDialog.Show);
+        OpenCalibrationCommand = new RelayCommand(() => calibrationDialog.Show(() => PendingRestartText = PendingRestartNotice));
         _statistics.Changed += OnStatisticsChanged;
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(automation);
@@ -212,6 +216,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     /// <summary>Opens the Diagnostics window (module health, performance, errors, statistics, report).</summary>
     public RelayCommand OpenDiagnosticsCommand { get; }
+
+    /// <summary>Opens the screen calibration window (monster templates, HP/MP bars); saving there needs a restart.</summary>
+    public RelayCommand OpenCalibrationCommand { get; }
 
     public bool IsDarkTheme => _theme.IsDark;
 
@@ -379,6 +386,16 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _controlMessage, value);
     }
 
+    /// <summary>Shown permanently once settings were saved in this run: they only apply after a restart.</summary>
+    public const string PendingRestartNotice = "Settings were saved but are not active yet: restart the application to apply them.";
+
+    /// <summary><see cref="PendingRestartNotice"/> after a save; null otherwise.</summary>
+    public string? PendingRestartText
+    {
+        get => _pendingRestartText;
+        private set => SetProperty(ref _pendingRestartText, value);
+    }
+
     public string HuntingControlsToolTip => HuntingControlsHint;
 
     private bool IsHuntInProgress => _huntingSnapshot.IsActive || _huntingSnapshot.State == HuntingState.Paused;
@@ -439,6 +456,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         if (_settingsDialog.ShowDialog())
         {
             ControlMessage = SettingsViewModel.RestartNotice;
+            PendingRestartText = PendingRestartNotice; // Stays until the restart (ControlMessage is replaced by the next command).
         }
     }
 

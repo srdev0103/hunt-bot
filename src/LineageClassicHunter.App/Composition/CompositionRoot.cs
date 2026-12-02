@@ -108,6 +108,7 @@ public static class CompositionRoot
         services.AddSingleton<ISettingsDialog, WpfSettingsDialog>();
         services.AddSingleton<IReportExport, WpfReportExport>();
         services.AddSingleton<IDiagnosticsDialog, WpfDiagnosticsDialog>();
+        services.AddSingleton<ICalibrationDialog, WpfCalibrationDialog>();
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
         services.AddSingleton<ProcessSelectionViewModel>();
         services.AddSingleton<DashboardViewModel>();

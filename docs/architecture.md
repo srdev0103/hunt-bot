@@ -520,6 +520,26 @@ Concurrency fixes found by repeated full-suite runs along the way: automation st
 during a game outage (C3), view models ignoring out-of-order snapshots (D61), a dependency-injection cycle (C6), stale
 hunting commands after Pause/Stop (D64) and late activity records (C8).
 
+## Screen-only play and calibration (after the audit)
+
+The first real-client run showed that the protected client denies memory reads, so no source supplied the player's
+position and the Decision Engine (rightly) refused to act. Two additions, approved by the user:
+
+- **Player-relative mode** (D70). `GameState:PlayerRelativeWhenPositionUnknown` (off by default): after merging and
+  validating, if no provider supplied a position and the game window is available, the Game State Provider sets
+  `Player.Position = PlayerRelative.Origin` and `ValueSources.Position = GameDataSourceKind.PlayerRelative`. Detection
+  projects monsters relative to that origin (the screen anchor), so distances, attack range and Automation's clicks
+  (which project back the same way) work unchanged. No module other than the Game State Provider knows about it.
+  Limitation: the coordinates move with the player, so a monster shifting more than `Tracking:GateDistance` between
+  detection frames gets a new track (counted as lost). Verified end to end by
+  `BoundaryIntegrationTests.ScreenOnly_*` (process found through the real Windows Integration, memory off, monsters
+  only on the synthetic screen, realistic walking speed).
+- **Screen calibration** (D71). `IScreenCalibration` (Abstractions/Detection, implemented in Detection) captures the game
+  window with the detection's own capture, saves crops as templates and estimates a bar's HSV range with OpenCV, so the
+  App needs no OpenCV. The App's calibration window writes `Detection:Templates` and `ScreenAnalysis:Bars` through
+  `ISettingsService` (validated by the application's validators) via `CalibrationSettingsWriter`. Because saved settings
+  apply only after a restart, the dashboard now keeps a persistent restart notice (`PendingRestartText`) after any save.
+
 ## Decision log
 
 | # | Decision | Rationale |
@@ -593,3 +613,5 @@ hunting commands after Pause/Stop (D64) and late activity records (C8).
 | D67 | Accepted (C9): the dashboard view model observes every module through its Abstractions contract (many constructor dependencies) | Spec 5.1 forbids the UI *controlling* internal modules; it observes snapshots only, and every control goes through `IHuntingSessionController` and `IProcessMonitor`'s public selection methods. An aggregating façade would duplicate the modules' snapshots without removing a real dependency |
 | D68 | Audit finding M2 (approved option: follow up + net-loss cap): the HP baseline follows regeneration upward; `Decision:ProgressHpRatio` (0.02) is the damage threshold; `Decision:NetProgressTimeoutSeconds` (24) abandons a target in range without net damage; `TargetLock` gains `NetHpReference`/`NetReferenceAt` (additive) | Replaces part of D55: a healed target was abandoned after 8 s although every hit landed; the net clock keeps the protection against a target that heals as fast as it is hit. The C1 test asserting the old rule was replaced by tests for both cases |
 | D69 | Audit finding M1 (approved option: new counter): `HuntingStatistics.TargetsAbandoned` (additive, default 0) counts targets the decision left while alive and tracked; the statistics monitor reports the engine's count instead of deriving it from activity records | Every ended engagement is now in exactly one counter; switches were previously counted nowhere and the derived count missed them |
+| D70 | Approved (screen-only play): `GameState:PlayerRelativeWhenPositionUnknown` (default false) assumes the player at `PlayerRelative.Origin` when no source supplies a position and the window is available; new `GameDataSourceKind.PlayerRelative` (additive) marks it in `ValueSources` | The real client denies memory reads, so the hunt could never start; a fallback after the merge keeps every real position source in charge and needs no change in Detection, Tracking, Decision or Automation |
+| D71 | Approved (screen calibration, option: capture tool): `IScreenCalibration` contract in Abstractions/Detection, implemented in Detection; App calibration window writes templates and bars to the user settings; persistent restart notice on the dashboard | Keeps OpenCV inside Detection and uses the same HSV conversion as the screen analysis; saved settings were easy to mistake for active ones (the transient notice was overwritten by the next hunt command) |

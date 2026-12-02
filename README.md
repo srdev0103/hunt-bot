@@ -137,9 +137,41 @@ Tune the rules under `Decision` in `appsettings.json`, for example:
 
 Try it without the game: set `GameState:DataSource` to `Simulation`.
 
+### Screen calibration window
+
+The toolbar's **Screen calibration** button (crop icon) opens a window that does the screen setup for you:
+
+1. **Capture game window**: the window hides, counts down (default 3 s; bring the game to the front), captures the
+   visible game window and comes back. Only what is on screen is captured; nothing is read from the game process.
+2. Drag a rectangle over the capture (shown 1:1, so the rectangle is in the game's client-area pixels).
+3. **Save as monster template**: enter the monster's name; the crop is saved as a PNG next to your settings
+   (`%LOCALAPPDATA%\LineageClassicHunter\templates`) and added to `Detection:Templates`. Select the monster tightly;
+   capture a few poses for reliable detection.
+4. **Use as HP bar** / **Use as MP bar**: select only the bar, while it is full. Its region is saved, and its colour
+   range is estimated with the same HSV conversion the screen analysis uses (a red bar gets a range that wraps around
+   hue 0). Doing it again replaces the earlier bar.
+
+Everything is validated and saved to your `usersettings.json`; restart the application to apply it (the dashboard keeps
+a notice until you do).
+
+### Screen-only play (when memory cannot be read)
+
+If the game's memory cannot be read (the dashboard shows **Memory: Access denied**, e.g. a protected client), nothing
+tells the application where the player is, and the hunt stops with *Player position is unknown*. Turn on **Settings →
+Screen-only position** (`GameState:PlayerRelativeWhenPositionUnknown`) and turn **Memory inspection** off, then restart:
+
+- The player is assumed at the screen anchor (`ScreenProjection:PlayerScreenX/Y`, default the centre of the game view),
+  and monsters found on screen are measured from there; the game-state row shows *screen-only position*.
+- This needs monster templates (detection) and, for healing and resting, the HP/MP bars (screen analysis): use the
+  calibration window. `ScreenProjection` (tile size) must match the game for distances and clicks to be right.
+- Limitation: these coordinates move with the player. While the character walks, every monster appears to shift; a
+  monster that shifts more than `Tracking:GateDistance` (2 tiles) between two detection frames gets a new identity, which
+  the statistics count as a lost target. A real position from memory always takes precedence.
+
 ### Visual detection (optional, supplementary)
 
-Crop monster sprites from screenshots into PNG files (e.g. `templates/orc.png`, next to the executable), then:
+Use the calibration window above, or crop monster sprites from screenshots into PNG files (e.g. `templates/orc.png`,
+next to the executable) yourself, then:
 
 ```json
 "Detection": { "Templates": [ { "Label": "Orc", "Path": "templates/orc.png", "Threshold": 0.85 } ] }
@@ -232,6 +264,7 @@ dotnet run --project src/LineageClassicHunter.App
 | `GameState:DataSource`                           | `Live`                   | `Live` (game) or `Simulation` (mock world)             |
 | `GameState:PollingIntervalMilliseconds`          | `200`                    | State rebuild interval (50–10000)                      |
 | `GameState:SimulatedMonsterCount` / `SimulationSeed` | `5` / `1`            | Simulation only                                        |
+| `GameState:PlayerRelativeWhenPositionUnknown`    | `false`                  | Screen-only play: assume the player at the screen anchor when no source supplies a position (Settings: *Screen-only position*) |
 | `MemoryInspection:Collections`                   | `[]`                     | Tables of structures (see the memory guide, step 7)    |
 | `Detection:Enabled` / `PollingIntervalMilliseconds` | `true` / `300`        | Visual detection on/off and interval                   |
 | `Detection:RequireForegroundWindow`              | `true`                   | Capture only while the game is in front                |

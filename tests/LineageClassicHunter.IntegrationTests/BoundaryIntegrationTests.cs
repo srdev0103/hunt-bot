@@ -161,6 +161,56 @@ public sealed class BoundaryIntegrationTests
     }
 
     [Fact]
+    public async Task ScreenOnly_NoPositionFromAnySource_ThePlayerRelativeModeFindsApproachesAndKillsAMonster()
+    {
+        // Like a client whose memory cannot be read: the process and window are found, but nothing knows where the player
+        // is. The player is assumed at the screen anchor; the monster is placed relative to it, approached and attacked.
+        await using var host = HunterHost.Create(exposure: WorldExposure.Screen | WorldExposure.ScreenOnly);
+        // Walk like a character (about 1.5 tiles per detection frame), not the default 3-tile jumps per click: every
+        // step shifts the whole screen, and the tracker follows a monster only within Tracking:GateDistance per frame.
+        host.World.MoveStep = 0.5;
+        host.World.AddMonster(1, "Orc", 4, 0);
+        await host.StartAsync();
+
+        await HunterHost.WaitUntil(
+            () => host.GameState.Current.ValueSources.Position == GameDataSourceKind.PlayerRelative,
+            "the player is assumed at the screen anchor");
+        Assert.Equal(PlayerRelative.Origin, host.GameState.Current.Player.Position);
+
+        await HunterHost.WaitUntil(() => Detector(host).Current is { Status: DetectionStatus.Ok, Detections.Count: 1 }, "the sprite is detected");
+        var detection = Assert.Single(Detector(host).Current.Detections);
+        Assert.True(
+            detection.EstimatedPosition!.Value.DistanceTo(new WorldPosition(4, 0)) < 0.1,
+            $"Projected to {detection.EstimatedPosition}, expected 4 tiles east of the player.");
+
+        var start = host.World.PlayerPosition;
+        Assert.True(host.Session.Start().Accepted);
+        await HunterHost.WaitUntil(() => host.World.AliveMonsters == 0, "the monster is approached and killed");
+
+        Assert.NotEqual(start, host.World.PlayerPosition); // It had to walk: approach clicks worked in relative coordinates.
+        await HunterHost.WaitUntil(() => Counts(host) != (0, 0, 0), "the engagement ends");
+        Assert.Equal(0, Counts(host).Lost);
+    }
+
+    [Fact]
+    public async Task ScreenOnly_IsOffByDefault_TheHuntStillWaitsForAPosition()
+    {
+        await using var host = HunterHost.Create(
+            new Dictionary<string, string?> { ["GameState:PlayerRelativeWhenPositionUnknown"] = "false" },
+            exposure: WorldExposure.Screen | WorldExposure.ScreenOnly);
+        host.World.AddMonster(1, "Orc", 2, 0);
+        await host.StartAsync();
+
+        await HunterHost.WaitUntil(() => host.GameState.Current.Client.IsWindowAvailable, "the game window is found");
+        Assert.Null(host.GameState.Current.Player.Position);
+        Assert.True(host.Session.Start().Accepted);
+        await HunterHost.Idle(300);
+
+        Assert.Equal(1, host.World.AliveMonsters);
+        Assert.DoesNotContain(host.Input.Clicks, _ => true);
+    }
+
+    [Fact]
     public async Task FusedPath_DetectionsConfirmMemoryMonsters()
     {
         await using var host = HunterHost.Create(exposure: WorldExposure.Memory | WorldExposure.Screen, screenLabels: ["Orc", "Goblin"]);

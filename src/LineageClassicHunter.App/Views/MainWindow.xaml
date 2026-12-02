@@ -75,6 +75,9 @@
                         ToolTip="{Binding ThemeToggleToolTip}" AutomationProperties.Name="Toggle theme" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE9D9;" Command="{Binding OpenDiagnosticsCommand}"
                         ToolTip="Diagnostics: module health, performance, errors, statistics" AutomationProperties.Name="Diagnostics" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE7A8;" Command="{Binding OpenCalibrationCommand}"
+                        ToolTip="Screen calibration: capture the game, mark monsters (templates) and the HP/MP bars"
+                        AutomationProperties.Name="Screen calibration" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE713;" Command="{Binding OpenSettingsCommand}"
                         ToolTip="Settings" AutomationProperties.Name="Settings" />
             </StackPanel>
@@ -139,6 +142,18 @@
             </UniformGrid>
             <TextBlock Text="{Binding ControlMessage}" Style="{StaticResource HintText}" FontSize="12" Margin="0,6,0,0"
                        AutomationProperties.Name="Control message" />
+            <TextBlock Text="{Binding PendingRestartText}" Foreground="{DynamicResource StatusWarningBrush}" FontSize="12"
+                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.Name="Restart required">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding PendingRestartText}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </StackPanel>
 
         <!-- Game connection: one indicator per stage of the pipeline -->

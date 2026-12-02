@@ -31,6 +31,14 @@ public sealed class GameStateSettings
     /// <summary>Visual state verification: memory values compared with the screen's.</summary>
     public VisualVerificationSettings VisualVerification { get; set; } = new();
 
+    /// <summary>
+    /// Screen-only play: when no provider supplies the player's position but the game window is available, assume the
+    /// player at <see cref="Abstractions.GameState.PlayerRelative.Origin"/> (the screen anchor) so that monsters found on
+    /// screen can be targeted relative to the player. Off by default: the coordinates are player-relative, not world
+    /// coordinates.
+    /// </summary>
+    public bool PlayerRelativeWhenPositionUnknown { get; set; }
+
     public TimeSpan PollingInterval => TimeSpan.FromMilliseconds(PollingIntervalMilliseconds);
 }
 

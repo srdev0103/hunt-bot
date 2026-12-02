@@ -4,6 +4,7 @@ using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
@@ -437,6 +438,42 @@ internal sealed class FakeDiagnosticsDialog : IDiagnosticsDialog
     public int Shown { get; private set; }
 
     public void Show() => Shown++;
+}
+
+internal sealed class FakeCalibrationDialog : ICalibrationDialog
+{
+    public int Shown { get; private set; }
+
+    /// <summary>The callback of the last <see cref="Show"/>; invoke it to simulate a save in the window.</summary>
+    public Action? OnSaved { get; private set; }
+
+    public void Show(Action onSaved)
+    {
+        Shown++;
+        OnSaved = onSaved;
+    }
+}
+
+/// <summary>Scripted <see cref="IScreenCalibration"/>: returns <see cref="Next"/> and records what was saved.</summary>
+internal sealed class FakeScreenCalibration : IScreenCalibration
+{
+    public CalibrationCapture Next { get; set; } = CalibrationCapture.Failed("No game window.");
+
+    public BarColourRange? Colour { get; set; } = new(170, 10, 120, 255, 120, 255, 0.95);
+
+    public List<(ScreenRectangle Region, string Path)> SavedRegions { get; } = [];
+
+    public int Captures { get; private set; }
+
+    public CalibrationCapture CaptureGameWindow()
+    {
+        Captures++;
+        return Next;
+    }
+
+    public BarColourRange? EstimateBarColour(CapturedFrame frame, ScreenRectangle region) => Colour;
+
+    public void SaveRegion(CapturedFrame frame, ScreenRectangle region, string path) => SavedRegions.Add((region, path));
 }
 
 internal sealed class FakeStatisticsMonitor : IHuntingStatisticsMonitor
