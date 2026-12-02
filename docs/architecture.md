@@ -1,6 +1,7 @@
 # Architecture
 
-This document describes the solution structure and the rules every phase must follow.
+This document describes the solution structure, the rules every change must follow, and how each module works as
+implemented (phases 1-10 and the audit's corrections C1-C10).
 The authoritative requirements are in [MASTER_DEVELOPMENT_SPECIFICATION.md](../MASTER_DEVELOPMENT_SPECIFICATION.md).
 
 ## Solution layout
@@ -10,20 +11,20 @@ LineageClassicHunter.slnx
 src/
   LineageClassicHunter.Abstractions            Contracts only: interfaces, enums, data models (no dependencies)
   LineageClassicHunter.Core                    Module 1: ApplicationManager, lifecycle, settings, module registration
-  LineageClassicHunter.Infrastructure.Logging  Serilog pipeline + in-memory activity feed (foundation of Module 10)
+  LineageClassicHunter.Infrastructure.Logging  Serilog pipeline, in-memory activity feed and error log (Module 10)
   LineageClassicHunter.WindowsIntegration      Module 2: process monitor, window tracker, Win32 interop (Phase 2)
   LineageClassicHunter.MemoryInspection        Module 3: read-only memory sessions, field reader, scanner (Phase 3)
   LineageClassicHunter.GameStateProvider       Module 4: data providers, merge, validation, centralized state (Phase 4)
-  LineageClassicHunter.Detection               Module 5: GDI capture + OpenCV template matching + screen→world projection (Phase 5)
+  LineageClassicHunter.Detection               Module 5: GDI capture, OpenCV template matching, projection; screen analysis (C7)
   LineageClassicHunter.Tracking                Module 6: identity/position/velocity tracking, memory + visual fusion (Phase 5)
   LineageClassicHunter.Decision                Module 7: rule-based target selection and action determination (Phase 6)
   LineageClassicHunter.Hunting                 Module 8: hunting state machine, lifecycle, coordination, error recovery (Phase 7)
   LineageClassicHunter.Automation              Module 9: SendInput keyboard/mouse, command execution, session controls (Phase 8)
-  LineageClassicHunter.Monitoring              Module 10: activity logger, hunting statistics (observes the modules; C5)
-  LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker (references no solution project)
+  LineageClassicHunter.Monitoring              Module 10: activity, statistics, runtime status, performance, diagnostics (C5-C6)
+  LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker, OperationRecorder (references no solution project)
+  LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
-  LineageClassicHunter.App                     WPF UI (Module 11) and the composition root
 tests/
   LineageClassicHunter.Core.Tests
   LineageClassicHunter.Infrastructure.Logging.Tests
@@ -63,16 +64,16 @@ tests/
 
 ## Module map
 
-| # | Module | Contract namespace (Abstractions) | Status after Phase 3 |
+| # | Module | Contract namespace (Abstractions) | Status |
 |---|--------|-----------------------------------|----------------------|
 | 1 | Core Application | `Application` | **Implemented** (`IApplicationManager`, `IApplicationModule`) |
 | 2 | Windows Integration | `WindowsIntegration`, `Geometry` | **Implemented** (`IProcessMonitor`, `IWindowTracker`, `IWindowCandidateProvider`) |
 | 3 | Memory Inspection | `MemoryInspection` | **Implemented** (`IMemoryInspector`, `IProcessMemoryProvider`, `IMemoryDataReader`, `IMemoryScanner`); see [memory-inspection-guide.md](memory-inspection-guide.md) |
-| 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`) |
-| 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`) |
+| 4 | Game State Provider | `GameState` | **Implemented** (`IGameStateProvider`; provider contracts `IProcessDataProvider`, `IMemoryDataProvider`, `IScreenAnalysisDataProvider`; pair merge, `ValueSources`, visual `Verification`) |
+| 5 | Detection Engine | `Detection` | **Implemented** (`IMonsterDetector`; the screen analysis implements `IScreenAnalysisDataProvider`) |
 | 6 | Monster Tracking | `Tracking` | **Implemented** (`IMonsterTracker`) |
 | 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
-| 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
+| 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, sequenced `HuntingCommand`s executed by Automation) |
 | 9 | Automation Engine | `Automation` | **Implemented** (`IInputController`, `IAutomationEngine`, `IHuntingSessionController`) |
 | 10 | Logging & Monitoring | `Monitoring` | **Implemented (C5, C6)**: Serilog, `IActivityFeed`, `IErrorLog`, `IActivityLogger`, `IHuntingStatisticsMonitor`, `IRuntimeStatusMonitor` (`HealthRules`), `IPerformanceMonitor` (`IPerformanceSource`), `IDiagnosticsProvider` |
 | 11 | UI Dashboard | (App project) | **Implemented** (dashboard, status indicators, controls, activity log, Settings panel, dark/light theme) |
@@ -81,16 +82,17 @@ In Phase 1 the module interfaces were *provisional* (name, namespace and respons
 was finalized in its own phase as a reported contract change. None is provisional any more: the last one,
 `IActivityLogger`, was finalized by correction C5 (D59).
 
-## Adding a module (Phases 2+)
+## Adding a module
 
 1. Define or finalize the module's interfaces and data contracts in `Abstractions/<Module>/`.
-2. Create `src/LineageClassicHunter.<Module>` referencing `Abstractions` only.
+2. Create `src/LineageClassicHunter.<Module>` referencing `Abstractions` (and, if needed, `Infrastructure.Hosting`).
 3. Provide `services.Add<Module>()` in that project. If the module needs startup/shutdown work,
    implement `IApplicationModule` and register it with `services.AddApplicationModule<T>()`.
 4. Create `tests/LineageClassicHunter.<Module>.Tests` with mocks for any dependencies.
 5. Call `services.Add<Module>()` in `App/Composition/CompositionRoot.cs` in integration order.
-6. Update `ModuleContractTests.Phase1_NoFutureModuleInterfaceIsImplemented` to stop guarding the
-   module's interfaces, and update the module map above.
+6. Add the project to `DependencyRuleTests` (module rules) and, for a spec interface, to
+   `ModuleContractTests.ImplementedInterfaces`; update the module map above.
+7. If it has a worker or measurable work, implement `IPerformanceSource` on its lifecycle class and register it (D60).
 
 ## Windows Integration (Module 2)
 
@@ -228,8 +230,8 @@ and returned. The same input always gives the same decision.
 maps have no distance.
 
 **Advisor**: `IDecisionAdvisor` re-runs the engine whenever the game state or tracking changes and shows the
-recommendation on the dashboard ("Current target … (advisory)"). It executes nothing; the Hunting Engine (Phase 7) will
-own the real decision loop and call `IDecisionEngine` directly.
+recommendation on the dashboard ("Current target … (advisory)") while no hunt runs. It executes nothing; the Hunting
+Engine owns the real decision loop and calls `IDecisionEngine` directly.
 
 ## Hunting Engine (Module 8)
 
@@ -273,7 +275,8 @@ A target switched away from or abandoned while still alive is none of these. Con
 `PostKillRecoverySeconds` of Recovery (healing is still allowed); a lost target is not.
 
 **Output.** `CommandIssued` publishes `HuntingCommand`s: `Execute(action, target)` or `Halt` (on Pause, Stop and Error).
-Repeated identical commands are not re-issued. The Automation Engine (Phase 8) will execute them.
+Repeated identical commands are not re-issued. The Automation Engine executes them; each command carries the issuing
+snapshot's `Sequence`, so a late, older command is ignored (D64).
 
 **Error recovery.** Game unavailable during a hunt: wait `GameUnavailableGraceSeconds`, then Error; recovered automatically
 once the game is back. Internal fault: Error, retried after `ErrorRetryIntervalSeconds`. Player death: Error until the user
@@ -482,6 +485,28 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
   hunting commands: each `HuntingCommand` carries the issuing snapshot's `Sequence`, a command not newer than the last
   one applied is ignored, and a direct Halt (Pause/Stop) raises that bar to the engine's current sequence (D64).
 - Library code uses `ConfigureAwait(false)`.
+
+## Audit corrections (C1-C10)
+
+After phase 10, an audit against the specification led to these corrections (each approved, built, fully tested and
+documented before the next):
+
+| Correction | Module(s) | What changed | Decisions |
+|---|---|---|---|
+| C1 | Decision | Stuck detection against a progress baseline; configurable limit for in-range targets with unknown HP | D55 |
+| C2 | Hunting, UI | Confirmed kills, probable kills and lost targets counted separately | D56 |
+| C3 | Windows Integration, UI | Runtime game-instance selection on the dashboard | D57 |
+| C4 | Tests | System tests through the real boundaries (process memory, synthetic screen) | D58 |
+| C5 | Logging & Monitoring | Activity Logger, Error Logger, Hunting Statistics | D59 |
+| C6 | Logging & Monitoring, all modules, UI | Performance and runtime status monitoring, diagnostic information, Diagnostics window | D60, D61 |
+| C7 | Detection, Game State, UI | Screen Analysis Data Provider, HP/MP pair merge, value sources | D62 |
+| C8 | Game State, Monitoring, UI | Visual state verification on raw contributions | D63, D64 |
+| C9 | Tracking | Time-based ageing of visual-only tracks; accepted decisions recorded | D65-D67 |
+| C10 | Docs | Final consistency pass (spec 13.6) | - |
+
+Concurrency fixes found by repeated full-suite runs along the way: automation status after a halt (C4), a lost target
+during a game outage (C3), view models ignoring out-of-order snapshots (D61), a dependency-injection cycle (C6), stale
+hunting commands after Pause/Stop (D64) and late activity records (C8).
 
 ## Decision log
 

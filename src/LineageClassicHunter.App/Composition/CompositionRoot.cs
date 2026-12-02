@@ -38,7 +38,7 @@ namespace LineageClassicHunter.App.Composition;
 /// </summary>
 /// <remarks>
 /// Module registration order follows the master specification's integration order.
-/// Later phases add one module registration at a time (e.g. <c>services.AddWindowsIntegration()</c> in Phase 2).
+/// Each module provides one <c>Add&lt;Module&gt;</c> registration; they are called here in integration order (spec 13.3).
 /// </remarks>
 public static class CompositionRoot
 {

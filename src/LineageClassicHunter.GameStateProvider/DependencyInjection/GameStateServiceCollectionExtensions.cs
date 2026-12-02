@@ -21,7 +21,7 @@ public static class GameStateServiceCollectionExtensions
     /// and <c>IMemoryInspector</c> registrations.</item>
     /// <item><b>Simulation</b>: the deterministic mock provider only.</item>
     /// </list>
-    /// Screen-analysis providers are added by their own module (Phase 5) as <see cref="IGameStateDataProvider"/>.
+    /// The screen-analysis provider is added by the Detection module (<c>AddDetection</c>) as an <see cref="IGameStateDataProvider"/>.
     /// </summary>
     public static IServiceCollection AddGameState(this IServiceCollection services, IConfiguration configuration)
     {

@@ -4,26 +4,34 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 10 (Integration & Testing) complete — all spec phases done
+## Current status
 
-| Area                                                                            | Status                                               |
-| ------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Phase 1: solution, WPF, DI, Application Manager, logging, dashboard, tests      | Done                                                 |
-| Phase 2: game process identification, window tracking, status reporting         | Done (configuration-driven)                          |
-| Phase 3: read-only memory sessions, pointer paths, field reading and validation | Done (layout is configuration-driven)                |
-| Phase 3: memory analytics (value/next scan, signatures, pointers, snap/diff)    | Done (`memlab.exe`)                                  |
-| Phase 4: centralized game state (providers, merge, validation, status)          | Done                                                 |
-| Phase 4: mock data provider (deterministic simulation)                          | Done (opt-in: `GameState:DataSource = Simulation`)   |
-| Memory collections (monster lists from memory) → game state monsters            | Done (`MemoryInspection:Collections`, `memlab array`) |
-| Phase 5: OpenCV detection (capture, template matching, world projection)        | Done (needs templates in `Detection:Templates`)      |
-| Phase 5: monster tracking (memory + visual fusion, identity, velocity)          | Done                                                 |
-| Phase 6: rule-based decisions (target selection, priorities, switching, actions) | Done                                                |
-| Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done                    |
-| Phase 8: automation (SendInput mouse/keyboard), Start/Pause/Resume/Stop          | Done                                                 |
-| Phase 9: dashboard layout, status indicators, activity log, Settings panel, dark/light theme, window selection | Done |
-| Phase 10: full-system integration, error handling, resources, performance, lifecycle | Done (`tests/LineageClassicHunter.IntegrationTests`) |
-| Module 10, part 1 (correction C5): Activity Logger, Error Logger, Hunting Statistics | Done (`src/LineageClassicHunter.Monitoring`, `IErrorLog` in Infrastructure.Logging) |
-| Module 10, part 2 (correction C6): Performance Monitoring, Runtime Status Monitoring, Diagnostic Information | Done (Diagnostics window) |
+All 10 spec phases and the audit's corrections C1-C10 are implemented. Every module of the specification has a real
+implementation (no placeholders) and is wired into the application.
+
+| # | Module (spec 4) | Status | Notes |
+|---|---|---|---|
+| 1 | Core Application | Complete | Lifecycle, configuration, DI, module registration, settings |
+| 2 | Windows Integration | Complete | Process identification (configuration-driven), window tracking, runtime game-instance selection |
+| 3 | Memory Inspection | Complete | Read-only sessions, pointer paths, validation, collections; analytics in `memlab.exe`. The memory **layout is yours to configure** |
+| 4 | Game State Provider | Complete | Process, memory, screen-analysis and simulation providers; pair merge; validation; visual verification |
+| 5 | Detection Engine | Complete | OpenCV template matching and projection; screen analysis (HP/MP bars, death indicator). Needs your templates/regions |
+| 6 | Monster Tracking | Complete | Identity, position, velocity; memory + visual fusion; time-based ageing |
+| 7 | Decision Engine | Complete | Rule-based selection, priorities, distance, switching (baseline progress, unknown-HP limit), actions |
+| 8 | Hunting Engine | Complete | 8-state machine, validated transitions, pause/resume, recovery; confirmed/probable/lost kills |
+| 9 | Automation Engine | Complete | Documented SendInput mouse/keyboard, foreground-only, cancellation, ordered commands |
+| 10 | Logging & Monitoring | Complete | Activity, errors, statistics, runtime status, performance, diagnostics |
+| 11 | UI Dashboard | Complete | Dashboard, controls, status indicators, activity log, Settings, Diagnostics window, dark/light theme |
+
+### What has been verified, and what has not
+
+| Level | Status |
+|---|---|
+| **Build** | Verified: the whole solution builds with 0 warnings (warnings are errors) |
+| **Unit tests** | Verified: every module, with fakes of its collaborators |
+| **Integration tests** | Verified: the real container end to end, with the game exposed as process memory (read through the real Windows Integration and Memory Inspection), as synthetic screen frames (found by the real Detection and Screen Analysis), and as a direct provider; plus real-OS tests against the test's own process |
+| **Runtime behaviour** | Partly: the application starts and stops cleanly; the UI is covered by XAML smoke tests |
+| **Against the real game** | **Not verified.** Process name, memory layout, detection templates, screen regions, projection and keys must be configured and calibrated on the real client; whether the game accepts SendInput is untested. The shipped configuration identifies no game and therefore does nothing until configured |
 
 ### Logging & Monitoring (Module 10)
 

@@ -187,6 +187,14 @@ Field **names** matter: names from the game-state convention (`Player.Hp`, `Play
 `Player.MaxMp`, `Player.Level`, `Player.Name`, `Player.X`, `Player.Y`, `Player.MapId`) are picked up by the Game State
 Provider (Phase 4) and become part of the validated game state. Any other name is kept for analysis only.
 
+### Checking offsets against the screen
+
+Offsets break with game updates, and a broken offset does not always produce an *invalid* value: it can read a
+plausible but wrong number. If you configure the HP bar for the screen analysis (`ScreenAnalysis:Bars`, see the README),
+the Game State Provider compares memory's HP ratio with the bar on every refresh (visual verification). A lasting
+disagreement shows as a *mismatch* (amber game-state dot, a warning, an activity entry and a diagnostics hint) while the
+memory values keep being used, which tells you exactly which field to re-scan.
+
 ---
 
 ## 4. How the module fits the architecture
@@ -201,7 +209,7 @@ MemoryInspector ── opens IProcessMemory via IProcessMemoryProvider (once per
 IMemoryDataReader ── per field: Resolve(PointerPath) → Read → Decode → Validate(Min/Max)
         │
         ▼
-MemoryInspectionSnapshot ── Changed event ──► Dashboard "Memory" row (and the Game State Provider in Phase 4)
+MemoryInspectionSnapshot ── Changed event ──► Dashboard "Memory" row; read by the Game State Provider's memory provider
 ```
 
 | Type | Role |
