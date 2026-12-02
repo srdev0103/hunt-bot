@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.MemoryInspection;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.MemoryInspection.Configuration;
 using LineageClassicHunter.MemoryInspection.Reading;
 using LineageClassicHunter.MemoryInspection.Scanning;
@@ -46,6 +47,7 @@ public static class MemoryInspectionServiceCollectionExtensions
 
         services.TryAddSingleton<MemoryInspectionModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<MemoryInspectionModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<MemoryInspectionModule>());
 
         return services;
     }

@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LineageClassicHunter.Abstractions\LineageClassicHunter.Abstractions.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.Infrastructure.Hosting\LineageClassicHunter.Infrastructure.Hosting.csproj" />
   </ItemGroup>
 
   <ItemGroup>

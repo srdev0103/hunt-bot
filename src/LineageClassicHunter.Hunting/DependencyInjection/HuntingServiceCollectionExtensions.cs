@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Hunting;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Hunting.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public static class HuntingServiceCollectionExtensions
 
         services.TryAddSingleton<HuntingModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<HuntingModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<HuntingModule>());
         return services;
     }
 }

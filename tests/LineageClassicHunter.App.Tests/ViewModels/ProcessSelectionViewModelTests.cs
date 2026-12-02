@@ -130,6 +130,20 @@ public sealed class ProcessSelectionViewModelTests
     }
 
     [Fact]
+    public void ALateOlderHuntingEvent_DoesNotLockTheSelectionAgain()
+    {
+        using var vm = Create();
+        Running(Instance(1), Instance(1), Instance(2));
+        vm.SelectedCandidate = vm.Candidates[1];
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 5, State = HuntingState.Stopped });
+
+        _hunting.Deliver(HuntingSnapshot.Initial with { Sequence = 4, State = HuntingState.Searching });
+
+        Assert.True(vm.SelectCommand.CanExecute(null));
+        Assert.Null(vm.Hint);
+    }
+
+    [Fact]
     public void CandidateChanges_KeepTheUsersChoice_AndDropVanishedInstances()
     {
         using var vm = Create();

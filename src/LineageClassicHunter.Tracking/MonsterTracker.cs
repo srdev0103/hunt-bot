@@ -1,6 +1,7 @@
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
+using LineageClassicHunter.Infrastructure.Hosting;
 using LineageClassicHunter.Tracking.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,7 @@ internal sealed partial class MonsterTracker : IMonsterTracker, IDisposable
     private long _nextTrackId = 1;
     private long _lastStateSequence = -1;
     private long _lastFrameNumber = -1;
+    private readonly OperationRecorder _updates;
     private bool _subscribed;
 
     public MonsterTracker(
@@ -52,7 +54,11 @@ internal sealed partial class MonsterTracker : IMonsterTracker, IDisposable
         _settings = settings.Value;
         _timeProvider = timeProvider;
         _logger = logger;
+        _updates = new OperationRecorder(timeProvider);
     }
+
+    /// <summary>Update timings (Module 10 performance monitoring).</summary>
+    internal OperationMetrics UpdateMetrics => _updates.Snapshot();
 
     public TrackingSnapshot Current
     {
@@ -103,6 +109,19 @@ internal sealed partial class MonsterTracker : IMonsterTracker, IDisposable
     public void Dispose() => Stop();
 
     public TrackingSnapshot Update()
+    {
+        var started = _updates.Start();
+        try
+        {
+            return UpdateCore();
+        }
+        finally
+        {
+            _updates.Record(started);
+        }
+    }
+
+    private TrackingSnapshot UpdateCore()
     {
         TrackingSnapshot previous;
         TrackingSnapshot next;

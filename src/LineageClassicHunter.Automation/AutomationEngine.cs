@@ -187,6 +187,9 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
         Raise(change);
     }
 
+    /// <summary>The executor loop's timings (Module 10 performance monitoring).</summary>
+    internal OperationMetrics WorkerMetrics => _worker?.Metrics ?? OperationMetrics.Empty;
+
     /// <summary>Idempotent: the container may dispose the same instance through several registrations.</summary>
     public void Dispose()
     {

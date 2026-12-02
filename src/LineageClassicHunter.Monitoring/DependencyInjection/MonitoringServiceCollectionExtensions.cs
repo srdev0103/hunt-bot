@@ -12,9 +12,10 @@ namespace LineageClassicHunter.Monitoring.DependencyInjection;
 public static class MonitoringServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="IActivityLogger"/>, <see cref="IHuntingStatisticsMonitor"/>, the activity observer and the
-    /// lifecycle module. Requires <c>IHuntingEngine</c>, <c>IAutomationEngine</c>, <c>IGameStateProvider</c> and logging
-    /// registrations. (The Error Logger, <see cref="IErrorLog"/>, is registered with the logging pipeline.)
+    /// Registers <see cref="IActivityLogger"/>, <see cref="IHuntingStatisticsMonitor"/>, <see cref="IRuntimeStatusMonitor"/>,
+    /// <see cref="IPerformanceMonitor"/>, <see cref="IDiagnosticsProvider"/>, the activity observer and the lifecycle module.
+    /// Requires the other modules' contracts (the performance monitor collects every registered <c>IPerformanceSource</c>),
+    /// <c>IConfiguration</c>, <see cref="IErrorLog"/> (registered with the logging pipeline) and logging.
     /// </summary>
     public static IServiceCollection AddMonitoring(this IServiceCollection services, IConfiguration configuration)
     {
@@ -30,6 +31,15 @@ public static class MonitoringServiceCollectionExtensions
         services.TryAddSingleton<HuntingActivityObserver>();
         services.TryAddSingleton<HuntingStatisticsMonitor>();
         services.TryAddSingleton<IHuntingStatisticsMonitor>(sp => sp.GetRequiredService<HuntingStatisticsMonitor>());
+
+        // Lazy: the application manager depends on every module (Module 10 included), so it must not be a constructor dependency.
+        services.TryAddSingleton(sp => new Lazy<IApplicationManager>(sp.GetRequiredService<IApplicationManager>));
+        services.TryAddSingleton<RuntimeStatusMonitor>();
+        services.TryAddSingleton<IRuntimeStatusMonitor>(sp => sp.GetRequiredService<RuntimeStatusMonitor>());
+        services.TryAddSingleton<IProcessResourceProbe, ProcessResourceProbe>();
+        services.TryAddSingleton<PerformanceMonitor>();
+        services.TryAddSingleton<IPerformanceMonitor>(sp => sp.GetRequiredService<PerformanceMonitor>());
+        services.TryAddSingleton<IDiagnosticsProvider, DiagnosticsProvider>();
 
         services.TryAddSingleton<MonitoringModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<MonitoringModule>());

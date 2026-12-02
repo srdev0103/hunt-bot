@@ -23,6 +23,7 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly Lock _sync = new();
+    private readonly OperationRecorder _metrics;
     private CancellationTokenSource? _cancellation;
     private Task? _loop;
 
@@ -53,9 +54,13 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
         _poll = pollAsync;
         _timeProvider = timeProvider;
         _logger = logger;
+        _metrics = new OperationRecorder(timeProvider);
     }
 
     public TimeSpan Interval { get; }
+
+    /// <summary>Poll timing counters since creation (kept across Start/Stop); a poll longer than the interval is an overrun.</summary>
+    public OperationMetrics Metrics => _metrics.Snapshot();
 
     /// <summary>True while the polling loop is running.</summary>
     public bool IsRunning
@@ -149,6 +154,8 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
         {
             do
             {
+                var started = _metrics.Start();
+                var failed = false;
                 try
                 {
                     await _poll(cancellationToken).ConfigureAwait(false);
@@ -163,8 +170,11 @@ public sealed partial class PollingWorker : IAsyncDisposable, IDisposable
                 }
                 catch (Exception ex)
                 {
+                    failed = true;
                     LogPollFailed(_logger, ex, _name);
                 }
+
+                _metrics.Record(started, failed, Interval);
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }

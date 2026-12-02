@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Decision.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +31,7 @@ public static class DecisionServiceCollectionExtensions
 
         services.TryAddSingleton<DecisionModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<DecisionModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<DecisionModule>());
         return services;
     }
 }

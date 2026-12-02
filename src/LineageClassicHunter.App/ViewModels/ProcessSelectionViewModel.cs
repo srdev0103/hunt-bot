@@ -63,6 +63,7 @@ public sealed class ProcessSelectionViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private GameProcessSnapshot _snapshot;
     private HuntingState _huntingState;
+    private long _huntingSequence;
     private ProcessCandidateItem? _selectedCandidate;
     private string? _message;
     private bool _disposed;
@@ -80,6 +81,7 @@ public sealed class ProcessSelectionViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher;
         _snapshot = processMonitor.Current;
         _huntingState = hunting.Current.State;
+        _huntingSequence = hunting.Current.Sequence;
 
         SelectCommand = new RelayCommand(Select, () => CanChange && _selectedCandidate is not null && _selectedCandidate.ProcessId != _snapshot.Process?.ProcessId);
         ClearCommand = new RelayCommand(Clear, () => CanChange && _snapshot.Status == GameProcessStatus.Running && _snapshot.Candidates.Count > 1);
@@ -90,6 +92,7 @@ public sealed class ProcessSelectionViewModel : ObservableObject, IDisposable
         _hunting.Changed += OnHuntingChanged;
         _snapshot = processMonitor.Current;
         _huntingState = hunting.Current.State;
+        _huntingSequence = hunting.Current.Sequence;
         Rebuild(force: true);
     }
 
@@ -178,6 +181,13 @@ public sealed class ProcessSelectionViewModel : ObservableObject, IDisposable
     private void OnHuntingChanged(object? sender, HuntingChangedEventArgs e) =>
         _dispatcher.Post(() =>
         {
+            // Events can arrive out of order (published after the engine's lock): ignore one older than the last seen.
+            if (e.Current.Sequence <= _huntingSequence)
+            {
+                return;
+            }
+
+            _huntingSequence = e.Current.Sequence;
             if (_huntingState == e.Current.State)
             {
                 return;

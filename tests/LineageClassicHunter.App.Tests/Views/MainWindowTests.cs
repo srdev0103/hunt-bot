@@ -50,7 +50,9 @@ public sealed class MainWindowTests
                 new ImmediateUiDispatcher(),
                 new FrozenTimeProvider(),
                 Options.Create(new ApplicationSettings { Title = "Smoke Test" }),
-                selection);
+                selection,
+                new FakeDiagnosticsDialog(),
+                new FakeStatisticsMonitor());
 
             var window = new MainWindow(vm);
             try
@@ -81,7 +83,8 @@ public sealed class MainWindowTests
                 new FakeHuntingEngine(), new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
                 new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
                 Options.Create(new ApplicationSettings { Title = "Palette" }),
-                new ProcessSelectionViewModel(new FakeProcessMonitor(), new FakeWindowCandidates(), new FakeHuntingEngine(), new ImmediateUiDispatcher()));
+                new ProcessSelectionViewModel(new FakeProcessMonitor(), new FakeWindowCandidates(), new FakeHuntingEngine(), new ImmediateUiDispatcher()),
+                new FakeDiagnosticsDialog(), new FakeStatisticsMonitor());
 
             var window = new MainWindow(vm);
             var palette = new ResourceDictionary { Source = WpfThemeService.PaletteUri(dark: true) };
@@ -118,7 +121,7 @@ public sealed class MainWindowTests
                 new FakeGameStateProvider(), new FakeMonsterDetector(), new FakeMonsterTracker(), new FakeDecisionAdvisor(),
                 hunting, new FakeSessionController(), new FakeAutomationEngine(), new FakeThemeService(),
                 new FakeSettingsDialog(), new ImmediateUiDispatcher(), new FrozenTimeProvider(),
-                Options.Create(new ApplicationSettings { Title = "Selector" }), selection);
+                Options.Create(new ApplicationSettings { Title = "Selector" }), selection, new FakeDiagnosticsDialog(), new FakeStatisticsMonitor());
 
             var window = new MainWindow(vm) { ShowActivated = false };
             try
@@ -140,6 +143,44 @@ public sealed class MainWindowTests
             {
                 window.Close();
             }
+        });
+    }
+
+    [Fact]
+    public void DiagnosticsWindow_LoadsXaml_AndShowsModuleHealthAndPerformance()
+    {
+        RunOnStaThread(() =>
+        {
+            var runtime = new FakeRuntimeStatus();
+            var performance = new FakePerformanceMonitor();
+            runtime.Publish(new Abstractions.Monitoring.RuntimeStatus(DateTimeOffset.UnixEpoch, ApplicationState.Running,
+            [
+                new Abstractions.Monitoring.ModuleHealth("Game process", Abstractions.Monitoring.HealthLevel.Good, "Running", DateTimeOffset.UnixEpoch),
+                new Abstractions.Monitoring.ModuleHealth("Automation", Abstractions.Monitoring.HealthLevel.Warning, "WaitingForWindow", DateTimeOffset.UnixEpoch),
+            ]));
+            performance.Publish(new Abstractions.Monitoring.PerformanceSnapshot(DateTimeOffset.UnixEpoch, null,
+                [new("Game State", "Runs", 5, "count")], []));
+            var viewModel = new DiagnosticsViewModel(runtime, performance, new FakeErrorLog(), new FakeStatisticsMonitor(),
+                new FakeDiagnostics(), new FakeReportExport(), new ImmediateUiDispatcher(), new FrozenTimeProvider());
+
+            var window = new DiagnosticsWindow(viewModel) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+                var dots = FindAll<Ellipse>(window).Select(d => d.Tag).ToList();
+                Assert.Contains(StatusTone.Good, dots.Cast<object>());
+                Assert.Contains(StatusTone.Warning, dots.Cast<object>());
+                var grid = Assert.Single(FindAll<System.Windows.Controls.DataGrid>(window));
+                Assert.Single(grid.Items.Cast<object>());
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            Assert.False(runtime.HasSubscribers); // Closing the window disposes its view model.
         });
     }
 

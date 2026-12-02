@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Detection;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Detection.Capture;
 using LineageClassicHunter.Detection.Configuration;
@@ -37,6 +38,7 @@ public static class DetectionServiceCollectionExtensions
 
         services.TryAddSingleton<DetectionModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<DetectionModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<DetectionModule>());
         return services;
     }
 }

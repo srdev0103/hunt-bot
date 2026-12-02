@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Automation.Configuration;
@@ -42,6 +43,7 @@ public static class AutomationServiceCollectionExtensions
 
         services.TryAddSingleton<AutomationModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<AutomationModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<AutomationModule>());
         return services;
     }
 }

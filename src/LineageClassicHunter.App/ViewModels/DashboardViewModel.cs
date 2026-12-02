@@ -9,6 +9,7 @@ using LineageClassicHunter.Abstractions.MemoryInspection;
 using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
+using LineageClassicHunter.App.Diagnostics;
 using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
@@ -61,6 +62,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private HuntingSnapshot _huntingSnapshot;
     private AutomationSnapshot _automationSnapshot;
     private string? _controlMessage;
+    private readonly IHuntingStatisticsMonitor _statistics;
     private bool _disposed;
 
     public DashboardViewModel(
@@ -81,10 +83,17 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         TimeProvider timeProvider,
         IOptions<ApplicationSettings> settings,
-        ProcessSelectionViewModel processSelection)
+        ProcessSelectionViewModel processSelection,
+        IDiagnosticsDialog diagnosticsDialog,
+        IHuntingStatisticsMonitor statistics)
     {
         ArgumentNullException.ThrowIfNull(processSelection);
+        ArgumentNullException.ThrowIfNull(diagnosticsDialog);
+        ArgumentNullException.ThrowIfNull(statistics);
         ProcessSelection = processSelection;
+        _statistics = statistics;
+        OpenDiagnosticsCommand = new RelayCommand(diagnosticsDialog.Show);
+        _statistics.Changed += OnStatisticsChanged;
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(automation);
         ArgumentNullException.ThrowIfNull(theme);
@@ -200,6 +209,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public RelayCommand ToggleThemeCommand { get; }
 
     public RelayCommand ClearActivityCommand { get; }
+
+    /// <summary>Opens the Diagnostics window (module health, performance, errors, statistics, report).</summary>
+    public RelayCommand OpenDiagnosticsCommand { get; }
 
     public bool IsDarkTheme => _theme.IsDark;
 
@@ -320,6 +332,17 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ? GameStatusFormatter.FormatKillDetail(s)
         : null;
 
+    /// <summary>
+    /// Confirmed kills per active hour (Module 10 statistics), e.g. "12.0/h"; null until a minute of active hunting
+    /// (earlier rates are misleading: one kill in 10 s would read as 360/h).
+    /// </summary>
+    public string? KillRateText => _huntingSnapshot.Statistics.StartedAt is not null
+        && _statistics.Current is { ConfirmedKillsPerHour: { } rate } report && report.ActiveTime >= MinimumRateTime
+            ? rate.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "/h"
+            : null;
+
+    internal static TimeSpan MinimumRateTime { get; } = TimeSpan.FromMinutes(1);
+
     public string RuntimeDurationText => _huntingSnapshot.Statistics.StartedAt is null
         ? NotAvailableText
         : GameStatusFormatter.FormatDuration(_huntingSnapshot.Statistics.ActiveTimeAt(_timeProvider.GetUtcNow()));
@@ -371,13 +394,23 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _hunting.Changed -= OnHuntingChanged;
         _automation.Changed -= OnAutomationChanged;
         _theme.Changed -= OnThemeChanged;
+        _statistics.Changed -= OnStatisticsChanged;
     }
+
+    private void OnStatisticsChanged(object? sender, EventArgs e) => _dispatcher.Post(() => OnPropertyChanged(nameof(KillRateText)));
 
     private void Report(HuntingCommandResult result) => ControlMessage = result.Message;
 
+    // Services publish change events after releasing their lock, so two events can arrive out of order (e.g. a tick's
+    // "Searching" after Stop's "Stopped"). Snapshots carry a Sequence: an event older than what is shown is ignored.
     private void OnAutomationChanged(object? sender, AutomationChangedEventArgs e) =>
         _dispatcher.Post(() =>
         {
+            if (e.Current.Sequence <= _automationSnapshot.Sequence)
+            {
+                return;
+            }
+
             _automationSnapshot = e.Current;
             OnPropertyChanged(nameof(AutomationText));
             OnPropertyChanged(nameof(AutomationDetailText));
@@ -403,13 +436,22 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     {
         if (!_disposed && _huntingSnapshot.IsActive)
         {
-            _dispatcher.Post(() => OnPropertyChanged(nameof(RuntimeDurationText)));
+            _dispatcher.Post(() =>
+            {
+                OnPropertyChanged(nameof(RuntimeDurationText));
+                OnPropertyChanged(nameof(KillRateText)); // The rate changes with active time too.
+            });
         }
     }
 
     private void OnHuntingChanged(object? sender, HuntingChangedEventArgs e) =>
         _dispatcher.Post(() =>
         {
+            if (e.Current.Sequence <= _huntingSnapshot.Sequence)
+            {
+                return;
+            }
+
             _huntingSnapshot = e.Current;
             OnPropertyChanged(nameof(Hunting));
             OnPropertyChanged(nameof(HuntingStatusText));
@@ -429,6 +471,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private void OnDecisionChanged(object? sender, DecisionChangedEventArgs e) =>
         _dispatcher.Post(() =>
         {
+            if (e.Current.Sequence <= _decision.Sequence)
+            {
+                return;
+            }
+
             _decision = e.Current;
             OnPropertyChanged(nameof(CurrentTargetText));
             OnPropertyChanged(nameof(DecisionDetailText));
@@ -444,12 +491,23 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private void OnTrackingChanged(object? sender, TrackingChangedEventArgs e) =>
         _dispatcher.Post(() =>
         {
+            if (e.Current.Sequence <= _tracking.Sequence)
+            {
+                return;
+            }
+
             _tracking = e.Current;
             OnPropertyChanged(nameof(MonstersText));
         });
 
     private void OnGameStateChanged(object? sender, GameStateChangedEventArgs e) =>
-        _dispatcher.Post(() => GameState = e.Current);
+        _dispatcher.Post(() =>
+        {
+            if (e.Current.Sequence > _gameState.Sequence)
+            {
+                GameState = e.Current;
+            }
+        });
 
     private void OnMemoryChanged(object? sender, MemoryInspectionChangedEventArgs e) =>
         _dispatcher.Post(() => Memory = e.Current);

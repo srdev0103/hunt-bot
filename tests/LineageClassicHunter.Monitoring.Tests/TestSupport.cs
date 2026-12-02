@@ -168,3 +168,136 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
         }
     }
 }
+
+internal sealed class FakeApplicationManager : LineageClassicHunter.Abstractions.Application.IApplicationManager
+{
+    public LineageClassicHunter.Abstractions.Application.ApplicationState State { get; private set; } = LineageClassicHunter.Abstractions.Application.ApplicationState.Created;
+
+    public Exception? LastError => null;
+
+    public event EventHandler<LineageClassicHunter.Abstractions.Application.ApplicationStateChangedEventArgs>? StateChanged;
+
+    public bool HasSubscribers => StateChanged is not null;
+
+    public void Move(LineageClassicHunter.Abstractions.Application.ApplicationState next)
+    {
+        var previous = State;
+        State = next;
+        StateChanged?.Invoke(this, new(previous, next, null));
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class FakeProcessMonitor : LineageClassicHunter.Abstractions.WindowsIntegration.IProcessMonitor
+{
+    public LineageClassicHunter.Abstractions.WindowsIntegration.GameProcessSnapshot Current { get; private set; } = LineageClassicHunter.Abstractions.WindowsIntegration.GameProcessSnapshot.Initial;
+
+    public event EventHandler<LineageClassicHunter.Abstractions.WindowsIntegration.GameProcessChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(LineageClassicHunter.Abstractions.WindowsIntegration.GameProcessSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new(previous, next));
+    }
+
+    public LineageClassicHunter.Abstractions.WindowsIntegration.GameProcessSnapshot Refresh() => Current;
+
+    public bool SelectProcess(int processId) => false;
+
+    public void ClearSelection()
+    {
+    }
+}
+
+internal sealed class FakeWindowTracker : LineageClassicHunter.Abstractions.WindowsIntegration.IWindowTracker
+{
+    public LineageClassicHunter.Abstractions.WindowsIntegration.GameWindowSnapshot Current { get; set; } = LineageClassicHunter.Abstractions.WindowsIntegration.GameWindowSnapshot.Initial;
+
+    public event EventHandler<LineageClassicHunter.Abstractions.WindowsIntegration.GameWindowChangedEventArgs>? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public LineageClassicHunter.Abstractions.WindowsIntegration.GameWindowSnapshot Refresh() => Current;
+
+    public void Raise() => Changed?.Invoke(this, new(Current, Current));
+}
+
+internal sealed class FakeMemoryInspector : LineageClassicHunter.Abstractions.MemoryInspection.IMemoryInspector
+{
+    public LineageClassicHunter.Abstractions.MemoryInspection.MemoryInspectionSnapshot Current { get; private set; } = LineageClassicHunter.Abstractions.MemoryInspection.MemoryInspectionSnapshot.Initial;
+
+    public event EventHandler<LineageClassicHunter.Abstractions.MemoryInspection.MemoryInspectionChangedEventArgs>? Changed;
+
+    public void Publish(LineageClassicHunter.Abstractions.MemoryInspection.MemoryInspectionSnapshot next)
+    {
+        var previous = Current;
+        Current = next;
+        Changed?.Invoke(this, new(previous, next));
+    }
+
+    public LineageClassicHunter.Abstractions.MemoryInspection.MemoryInspectionSnapshot Refresh() => Current;
+}
+
+internal sealed class FakeDetector : LineageClassicHunter.Abstractions.Detection.IMonsterDetector
+{
+    public LineageClassicHunter.Abstractions.Detection.DetectionSnapshot Current { get; set; } = LineageClassicHunter.Abstractions.Detection.DetectionSnapshot.Initial;
+
+    public event EventHandler<LineageClassicHunter.Abstractions.Detection.DetectionChangedEventArgs>? Changed;
+
+    public LineageClassicHunter.Abstractions.Detection.DetectionSnapshot Detect() => Current;
+
+    public void Raise() => Changed?.Invoke(this, new(Current, Current));
+}
+
+internal sealed class FakeTracker : LineageClassicHunter.Abstractions.Tracking.IMonsterTracker
+{
+    public TrackingSnapshot Current { get; set; } = TrackingSnapshot.Initial;
+
+    public event EventHandler<TrackingChangedEventArgs>? Changed;
+
+    public TrackingSnapshot Update() => Current;
+
+    public void Raise() => Changed?.Invoke(this, new(Current, Current));
+}
+
+internal sealed class FakeProbe : IProcessResourceProbe
+{
+    public ProcessCounters Counters { get; set; } = new(TimeSpan.Zero, 100 * 1024 * 1024, 80 * 1024 * 1024, 20, 300);
+
+    public Exception? Throw { get; set; }
+
+    public ProcessCounters Read() => Throw is null ? Counters : throw Throw;
+}
+
+internal sealed class FakeSource(string name) : IPerformanceSource
+{
+    public string Name { get; } = name;
+
+    public double Overruns { get; set; }
+
+    public bool Fail { get; set; }
+
+    public IReadOnlyList<PerformanceMetric> Sample() => Fail
+        ? throw new InvalidOperationException("source failed")
+        : [new(Name, "Runs", 10, "count"), new(Name, PerformanceMonitor.OverrunsMetric, Overruns, "count")];
+}
+
+/// <summary>A clock whose timestamps move only when told (and whose UTC time moves with them).</summary>
+internal sealed class SteppingClock : TimeProvider
+{
+    private long _ticks;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => _ticks;
+
+    public override DateTimeOffset GetUtcNow() => T.T0.AddTicks(_ticks);
+
+    public void Advance(TimeSpan by) => _ticks += by.Ticks;
+}

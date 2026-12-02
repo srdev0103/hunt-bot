@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.Infrastructure.Hosting;
 using LineageClassicHunter.WindowsIntegration.Configuration;
@@ -11,7 +12,7 @@ namespace LineageClassicHunter.WindowsIntegration;
 /// Lifecycle participant for Module 2. While the application runs, it polls on a background worker:
 /// first the process monitor, then the window tracker, so the window always reflects the latest process.
 /// </summary>
-internal sealed partial class WindowsIntegrationModule : IApplicationModule, IAsyncDisposable, IDisposable
+internal sealed partial class WindowsIntegrationModule : IApplicationModule, IPerformanceSource, IAsyncDisposable, IDisposable
 {
     public const int ModuleOrder = 200;
 
@@ -67,6 +68,12 @@ internal sealed partial class WindowsIntegrationModule : IApplicationModule, IAs
         await _worker.StopAsync(cancellationToken).ConfigureAwait(false);
         LogMonitoringStopped();
     }
+
+    /// <summary>Performance metrics for Module 10: the polling worker's timings.</summary>
+    public IReadOnlyList<PerformanceMetric> Sample() =>
+    [
+        .. _worker.Metrics.Describe().Select(m => new PerformanceMetric(Name, m.Name, m.Value, m.Unit)),
+    ];
 
     public ValueTask DisposeAsync() => _worker.DisposeAsync();
 

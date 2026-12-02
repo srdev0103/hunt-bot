@@ -243,6 +243,9 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
         }
     }
 
+    /// <summary>The decision loop's timings (Module 10 performance monitoring).</summary>
+    internal OperationMetrics WorkerMetrics => _worker?.Metrics ?? OperationMetrics.Empty;
+
     public void Dispose() => _worker?.Dispose();
 
     private void Step(Draft draft)

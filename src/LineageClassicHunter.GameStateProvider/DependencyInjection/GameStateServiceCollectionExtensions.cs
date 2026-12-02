@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.GameStateProvider.Configuration;
 using LineageClassicHunter.GameStateProvider.Providers;
 using Microsoft.Extensions.Configuration;
@@ -55,6 +56,7 @@ public static class GameStateServiceCollectionExtensions
 
         services.TryAddSingleton<GameStateModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<GameStateModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<GameStateModule>());
 
         return services;
     }

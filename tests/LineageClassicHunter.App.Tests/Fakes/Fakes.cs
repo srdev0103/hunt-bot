@@ -1,3 +1,4 @@
+using LineageClassicHunter.App.Diagnostics;
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Automation;
 using LineageClassicHunter.Abstractions.Decision;
@@ -155,9 +156,11 @@ internal sealed class FakeGameStateProvider : IGameStateProvider
 
     public bool HasSubscribers => Changed is not null;
 
+    /// <summary>Publishes <paramref name="next"/>; like the real service, the sequence always increases.</summary>
     public void Publish(GameState next)
     {
         var previous = Current;
+        next = next.Sequence > previous.Sequence ? next : next with { Sequence = previous.Sequence + 1 };
         Current = next;
         Changed?.Invoke(this, new GameStateChangedEventArgs(previous, next));
     }
@@ -191,9 +194,11 @@ internal sealed class FakeMonsterTracker : IMonsterTracker
 
     public bool HasSubscribers => Changed is not null;
 
+    /// <summary>Publishes <paramref name="next"/>; like the real service, the sequence always increases.</summary>
     public void Publish(TrackingSnapshot next)
     {
         var previous = Current;
+        next = next.Sequence > previous.Sequence ? next : next with { Sequence = previous.Sequence + 1 };
         Current = next;
         Changed?.Invoke(this, new TrackingChangedEventArgs(previous, next));
     }
@@ -209,9 +214,11 @@ internal sealed class FakeDecisionAdvisor : IDecisionAdvisor
 
     public bool HasSubscribers => Changed is not null;
 
+    /// <summary>Publishes <paramref name="next"/>; like the real service, the sequence always increases.</summary>
     public void Publish(DecisionSnapshot next)
     {
         var previous = Current;
+        next = next.Sequence > previous.Sequence ? next : next with { Sequence = previous.Sequence + 1 };
         Current = next;
         Changed?.Invoke(this, new DecisionChangedEventArgs(previous, next));
     }
@@ -233,12 +240,17 @@ internal sealed class FakeHuntingEngine : IHuntingEngine
 
     public bool HasSubscribers => Changed is not null;
 
+    /// <summary>Publishes <paramref name="next"/>; like the real service, the sequence always increases.</summary>
     public void Publish(HuntingSnapshot next)
     {
         var previous = Current;
+        next = next.Sequence > previous.Sequence ? next : next with { Sequence = previous.Sequence + 1 };
         Current = next;
         Changed?.Invoke(this, new HuntingChangedEventArgs(previous, next, []));
     }
+
+    /// <summary>Raises a change event exactly as given (e.g. a late, older event), without changing <see cref="Current"/>.</summary>
+    public void Deliver(HuntingSnapshot snapshot) => Changed?.Invoke(this, new HuntingChangedEventArgs(snapshot, snapshot, []));
 
     public HuntingCommandResult Start() => HuntingCommandResult.Rejected("fake");
 
@@ -278,9 +290,11 @@ internal sealed class FakeAutomationEngine : IAutomationEngine
 
     public bool HasSubscribers => Changed is not null;
 
+    /// <summary>Publishes <paramref name="next"/>; like the real service, the sequence always increases.</summary>
     public void Publish(AutomationSnapshot next)
     {
         var previous = Current;
+        next = next.Sequence > previous.Sequence ? next : next with { Sequence = previous.Sequence + 1 };
         Current = next;
         Changed?.Invoke(this, new AutomationChangedEventArgs(previous, next));
     }
@@ -416,4 +430,137 @@ internal sealed class FakeActivityFeed(int capacity) : IActivityFeed
 
     private static ActivityEntry Create(string message) =>
         new(DateTimeOffset.Now, ActivityLevel.Information, "Test", message);
+}
+
+internal sealed class FakeDiagnosticsDialog : IDiagnosticsDialog
+{
+    public int Shown { get; private set; }
+
+    public void Show() => Shown++;
+}
+
+internal sealed class FakeStatisticsMonitor : IHuntingStatisticsMonitor
+{
+    public HuntingStatisticsReport Current { get; set; } = HuntingStatisticsReport.Empty;
+
+    public List<HuntingStatisticsReport> Sessions { get; } = [];
+
+    public IReadOnlyList<HuntingStatisticsReport> History => Sessions;
+
+    public event EventHandler? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(HuntingStatisticsReport report)
+    {
+        Current = report;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+
+internal sealed class FakeRuntimeStatus : IRuntimeStatusMonitor
+{
+    public RuntimeStatus Current { get; private set; } = RuntimeStatus.Initial;
+
+    public event EventHandler? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(RuntimeStatus status)
+    {
+        Current = status;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+
+internal sealed class FakePerformanceMonitor : IPerformanceMonitor
+{
+    public PerformanceSnapshot Current { get; private set; } = PerformanceSnapshot.Initial;
+
+    public int Samples { get; private set; }
+
+    public event EventHandler? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(PerformanceSnapshot snapshot)
+    {
+        Current = snapshot;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public PerformanceSnapshot SampleNow()
+    {
+        Samples++;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return Current;
+    }
+}
+
+internal sealed class FakeErrorLog : IErrorLog
+{
+    public ErrorLogSnapshot Current { get; private set; } = ErrorLogSnapshot.Empty;
+
+    public event EventHandler? Changed;
+
+    public bool HasSubscribers => Changed is not null;
+
+    public void Publish(ErrorLogSnapshot snapshot)
+    {
+        Current = snapshot;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Clear() => Publish(ErrorLogSnapshot.Empty);
+}
+
+internal sealed class FakeDiagnostics : IDiagnosticsProvider
+{
+    public int Created { get; private set; }
+
+    public DiagnosticReport Create()
+    {
+        Created++;
+        return new DiagnosticReport(DateTimeOffset.UnixEpoch, [new DiagnosticSection("Test", [new DiagnosticEntry("Key", "Value")])]);
+    }
+}
+
+internal sealed class FakeReportExport : IReportExport
+{
+    public bool ClipboardAvailable { get; set; } = true;
+
+    public string? Copied { get; private set; }
+
+    /// <summary>Path returned by <see cref="SaveAs"/> (null = the user cancelled).</summary>
+    public string? SavePath { get; set; } = @"C:\Reports\report.txt";
+
+    public Exception? SaveFailure { get; set; }
+
+    public (string FileName, string Text)? Saved { get; private set; }
+
+    public bool CopyToClipboard(string text)
+    {
+        if (!ClipboardAvailable)
+        {
+            return false;
+        }
+
+        Copied = text;
+        return true;
+    }
+
+    public string? SaveAs(string suggestedFileName, string text)
+    {
+        if (SaveFailure is not null)
+        {
+            throw SaveFailure;
+        }
+
+        if (SavePath is not null)
+        {
+            Saved = (suggestedFileName, text);
+        }
+
+        return SavePath;
+    }
 }

@@ -1,5 +1,6 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.GameStateProvider.Configuration;
 using LineageClassicHunter.Infrastructure.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,13 +12,14 @@ namespace LineageClassicHunter.GameStateProvider;
 /// Lifecycle participant for Module 4: rebuilds the game state on a background worker while the application runs.
 /// Starts after Memory Inspection (order 300), whose data it consumes.
 /// </summary>
-internal sealed partial class GameStateModule : IApplicationModule, IAsyncDisposable, IDisposable
+internal sealed partial class GameStateModule : IApplicationModule, IPerformanceSource, IAsyncDisposable, IDisposable
 {
     public const int ModuleOrder = 400;
 
     private readonly PollingWorker _worker;
     private readonly ILogger<GameStateModule> _logger;
     private readonly string _dataSource;
+    private readonly IGameStateProvider _gameState;
 
     public GameStateModule(IGameStateProvider gameState, IOptions<GameStateSettings> settings, TimeProvider timeProvider, ILogger<GameStateModule> logger)
     {
@@ -26,6 +28,7 @@ internal sealed partial class GameStateModule : IApplicationModule, IAsyncDispos
 
         _logger = logger;
         _dataSource = settings.Value.DataSource.ToString();
+        _gameState = gameState;
         _worker = new PollingWorker(Name, settings.Value.PollingInterval, () => gameState.Refresh(), timeProvider, logger);
     }
 
@@ -53,6 +56,13 @@ internal sealed partial class GameStateModule : IApplicationModule, IAsyncDispos
         await _worker.StopAsync(cancellationToken).ConfigureAwait(false);
         LogStopped();
     }
+
+    /// <summary>Performance metrics for Module 10: the polling worker's timings and the state's issues.</summary>
+    public IReadOnlyList<PerformanceMetric> Sample() =>
+    [
+        .. _worker.Metrics.Describe().Select(m => new PerformanceMetric(Name, m.Name, m.Value, m.Unit)),
+        new(Name, "Validation issues", _gameState.Current.Issues.Count, "count"),
+    ];
 
     public ValueTask DisposeAsync() => _worker.DisposeAsync();
 

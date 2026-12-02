@@ -23,7 +23,7 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 9: dashboard layout, status indicators, activity log, Settings panel, dark/light theme, window selection | Done |
 | Phase 10: full-system integration, error handling, resources, performance, lifecycle | Done (`tests/LineageClassicHunter.IntegrationTests`) |
 | Module 10, part 1 (correction C5): Activity Logger, Error Logger, Hunting Statistics | Done (`src/LineageClassicHunter.Monitoring`, `IErrorLog` in Infrastructure.Logging) |
-| Module 10, part 2 (correction C6): Performance Monitoring, Runtime Status Monitoring, Diagnostic Information | Not yet implemented |
+| Module 10, part 2 (correction C6): Performance Monitoring, Runtime Status Monitoring, Diagnostic Information | Done (Diagnostics window) |
 
 ### Logging & Monitoring (Module 10)
 
@@ -40,6 +40,18 @@ Module 10 observes the other modules through their public events; the modules do
   probable, lost, engaged) and active time, plus derived values: kills per hour (confirmed and estimated), average time
   to kill, paused time, abandoned targets, healing and rest presses, errors per cause, automatic recoveries, and a
   history of ended sessions.
+- **Runtime Status Monitoring** (`IRuntimeStatusMonitor`): one health level (inactive / good / warning / error) and a
+  short summary per module, updated on every module change. The same rules (`HealthRules`) colour the dashboard's dots.
+- **Performance Monitoring** (`IPerformanceMonitor`): every few seconds, each module's timings (runs, failures, last /
+  average / maximum duration, overruns where a poll took longer than its interval) plus module-specific values, and the
+  process's CPU, memory, threads, handles and garbage collections. A worker that keeps overrunning produces a warning.
+- **Diagnostic Information** (`IDiagnosticsProvider`): a plain-text report of the application, environment, game
+  connection, a configuration summary (names and counts, never memory offsets), module health, performance, errors,
+  statistics, recent activity and hints for common problems (for example input blocked by an elevated game). Paths under
+  your profile are shortened to `%LOCALAPPDATA%` / `%USERPROFILE%`.
+- **Diagnostics window** (header button): module health, the performance table, warnings and errors (with Clear),
+  hunting statistics and ended sessions, and **Copy report** / **Save report…**. It is a separate window, so the
+  dashboard stays compact and usable while it is open.
 
 ### Integration tests
 
@@ -60,8 +72,9 @@ whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms
 
 ### Dashboard
 
-- **Header:** application status, theme toggle (moon/sun), Settings (gear).
-- **Hunting card:** hunting state, current target, kills, runtime, automation. *Kills* shows **confirmed** kills
+- **Header:** application status, theme toggle (moon/sun), Diagnostics, Settings (gear).
+- **Hunting card:** hunting state, current target, kills, runtime (with confirmed kills per hour after a minute of
+  active hunting), automation. *Kills* shows **confirmed** kills
   (seen dead while attacked); next to it, when non-zero: "+3 probable (≈15 estimated) · 2 lost". Probable kills
   (vanished while attacked, not confirmed) are never added to the confirmed count. Coloured dots: green = working,
   amber = needs attention or paused, red = failed or blocked, grey = off/idle.
@@ -223,6 +236,8 @@ dotnet run --project src/LineageClassicHunter.App
 | `ApplicationLogging:ErrorLogCapacity`            | `100`                    | Recent warnings/errors kept by the error log (counts are unbounded) |
 | `Monitoring:ActivityCapacity`                    | `500`                    | Activity records kept in memory (all are also logged)    |
 | `Monitoring:SessionHistoryCapacity`              | `20`                     | Ended hunting sessions kept in the statistics history    |
+| `Monitoring:SampleIntervalSeconds`               | `5`                      | Performance sampling interval                            |
+| `Monitoring:OverrunWarningSamples`               | `3`                      | Consecutive samples with overruns before a performance warning |
 | `ApplicationLogging:LogDirectory`                | empty                      | Empty means `%LOCALAPPDATA%\LineageClassicHunter\logs` |
 | `ApplicationLogging:RetainedFileCountLimit`      | `14`                     | Daily log files kept                                     |
 | `ApplicationLogging:FileSizeLimitBytes`          | `10485760`               | Roll size per file                                       |

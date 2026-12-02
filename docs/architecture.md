@@ -74,7 +74,7 @@ tests/
 | 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
 | 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
 | 9 | Automation Engine | `Automation` | **Implemented** (`IInputController`, `IAutomationEngine`, `IHuntingSessionController`) |
-| 10 | Logging & Monitoring | `Monitoring` | **Part 1 implemented (C5)**: Serilog, `IActivityFeed`, `IErrorLog`, `IActivityLogger`, `IHuntingStatisticsMonitor`. Part 2 (performance, runtime status, diagnostics) is correction C6 |
+| 10 | Logging & Monitoring | `Monitoring` | **Implemented (C5, C6)**: Serilog, `IActivityFeed`, `IErrorLog`, `IActivityLogger`, `IHuntingStatisticsMonitor`, `IRuntimeStatusMonitor` (`HealthRules`), `IPerformanceMonitor` (`IPerformanceSource`), `IDiagnosticsProvider` |
 | 11 | UI Dashboard | (App project) | **Implemented** (dashboard, status indicators, controls, activity log, Settings panel, dark/light theme) |
 
 In Phase 1 the module interfaces were *provisional* (name, namespace and responsibility reserved, no members) and each
@@ -327,8 +327,13 @@ instance (PID, start time, window title matched by PID, restricted flag); *Selec
 The choice lives in the process monitor (process ID + start time) and is dropped when that process exits; with one
 instance left, it is selected automatically. Window choice within the process stays automatic.
 
-**Status indicators.** `StatusTones` maps each snapshot to `Inactive`/`Good`/`Warning`/`Error`; the view maps tones to
-palette brushes (`StatusDot` style). The mapping is pure and unit-tested.
+**Status indicators.** Module 10's `HealthRules` (Abstractions) classify each snapshot as Inactive/Good/Warning/Error;
+`StatusTones` only maps that level to a palette brush (`StatusDot` style). The runtime status monitor uses the same
+rules, so the dashboard and the Diagnostics window always agree (D60).
+
+**Diagnostics window.** A separate, modeless window (`WpfDiagnosticsDialog`, one instance) with `DiagnosticsViewModel`:
+module health, the performance table, warnings and errors (Clear), hunting statistics and ended sessions, and the
+diagnostic report (Copy / Save via `IReportExport`). The main dashboard only adds the confirmed kill rate.
 
 **Theme.** System (follows Windows' app mode, live), Light or Dark. Standard controls and the title bar use WPF's
 built-in Fluent theme (`Application.ThemeMode`, experimental in .NET 10; suppressed in one place, D47); the app's own
@@ -401,6 +406,25 @@ Every ILogger warning/error (any module) ──► ErrorCollectingSink (IErrorLo
 - **Lifecycle**: order 100, the lowest, so Module 10 starts first and shuts down last (it records the hunt being
   stopped during shutdown).
 
+**Part 2 (C6): runtime status, performance, diagnostics.**
+
+```
+IPerformanceSource (each module's lifecycle class) ── pulled every SampleIntervalSeconds ──► PerformanceMonitor ─► PerformanceSnapshot
+   └─ PollingWorker.Metrics / OperationRecorder (Hosting): runs, failures, last/avg/max, overruns  + process CPU/memory/GC (probe)
+Every module's Changed event ──► RuntimeStatusMonitor ── HealthRules ──► RuntimeStatus (ModuleHealth per module, Overall)
+RuntimeStatus + PerformanceSnapshot + IErrorLog + statistics + activity + configuration ──► DiagnosticsProvider ─► DiagnosticReport
+```
+
+- **Pull, not push** (D60, decision F): modules expose their own timings as `IPerformanceSource`; they never reference
+  Module 10, and without it nothing changes. Polling modules report their `PollingWorker`'s metrics; the event-driven
+  Tracking and Decision modules time their updates with the same `OperationRecorder` (Hosting).
+- **Persistent overruns**: a source whose "Overruns" counter grows in `OverrunWarningSamples` consecutive samples gets a
+  warning (logged once until it recovers). A source that fails to report is isolated and listed as a warning.
+- **No dependency cycle**: the application manager depends on every module, so the runtime status monitor takes it as
+  `Lazy<IApplicationManager>` (a direct dependency would deadlock the container; guarded by a test with a timeout).
+- **Report privacy**: configuration is summarised by names and counts (never memory paths or offsets); paths under the
+  user profile are shortened to environment-variable form.
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -432,6 +456,9 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 
 - View models never touch the WPF dispatcher directly; they use `IUiDispatcher`.
 - Services raise events on any thread; the dashboard marshals them with `IUiDispatcher.Post` (non-blocking).
+- Services publish change events *after* releasing their lock (so a subscriber can never deadlock them), which means two
+  events can arrive out of order. View models therefore ignore a snapshot whose `Sequence` is not newer than the one
+  they show (hunting, automation, game state, tracking, decision; D61).
 - Library code uses `ConfigureAwait(false)`.
 
 ## Decision log
@@ -497,3 +524,5 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D57 | Correction C3 (approved): runtime game-instance selection on the dashboard via a separate `ProcessSelectionViewModel` that calls the existing `IProcessMonitor.SelectProcess` / `ClearSelection` (no contract change); `WindowsIntegration` grants `InternalsVisibleTo` to `IntegrationTests` (for `INativeProcessApi`) | Found by the audit: `SelectProcess` had no caller, so with several game instances `SelectionRequired` was a dead end. A separate view model keeps the dashboard focused; selection is locked during a hunt. While testing C3, a C2 race was found and fixed: a target still tracked when the game state became unavailable was dropped unclassified; it is now counted as lost |
 | D58 | Correction C4 (approved): system tests through the real boundaries via `WorldExposure` (`GameMemoryImage` in the test's own process; `SyntheticScreen` replacing `IScreenCapture`); `Detection` grants `InternalsVisibleTo` to `IntegrationTests` | The audit found the Process → Memory → Game State and Detection → Tracking boundaries were never tested together. Repeated full runs then exposed a Phase 8 race, fixed here: an input completing just as Halt/Stop arrived re-marked the automation status `Executing` (with no command); the input is still counted, but the Halt status now stands |
 | D59 | Correction C5 (approved, decisions D/E/N): Module 10 part 1. New module project `LineageClassicHunter.Monitoring` (order 100; Abstractions + Hosting only) with the finalized `IActivityLogger` (`ActivityRecord`, `ActivityKind`) and `IHuntingStatisticsMonitor`; the Error Logger `IErrorLog` is a Serilog sink in Infrastructure.Logging (`ApplicationLogging:ErrorLogCapacity`); module transition lines moved to Debug | The audit found Module 10 incomplete (`IActivityLogger` was an empty placeholder). Records are produced by observing the modules (spec 5.1), so no module depends on Module 10. Statistics reuse the Hunting Engine's counts so nothing is counted twice |
+| D60 | Correction C6 (approved, decisions F/G): Module 10 part 2. `IPerformanceSource` implemented by every module's lifecycle class (pull model) with `PollingWorker.Metrics` / `OperationRecorder` in Hosting; `IPerformanceMonitor`, `IRuntimeStatusMonitor` and `IDiagnosticsProvider` in Monitoring; the health classification moved from the App's `StatusTones` into `HealthRules` (Abstractions) so the dashboard and the runtime status share one definition; a modeless Diagnostics window | Completes Module 10 (performance monitoring, runtime status, diagnostic information). `HealthRules` live in Abstractions rather than inside the Monitoring module because both the UI and Module 10 need them and modules expose no public implementation types |
+| D61 | View models ignore out-of-order snapshots by `Sequence` (dashboard and game-instance selector) | Found by C6's repeated full-suite runs: a hunting tick committed just before Stop could deliver its "Searching" event after Stop's "Stopped", leaving the selection locked and the dashboard showing a running hunt. Publishing under the services' locks would risk deadlocks with subscribers, so consumers discard stale snapshots instead |

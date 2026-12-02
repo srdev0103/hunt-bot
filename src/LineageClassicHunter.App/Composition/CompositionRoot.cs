@@ -1,5 +1,6 @@
 using System.IO;
 using LineageClassicHunter.Abstractions.Geometry;
+using LineageClassicHunter.App.Diagnostics;
 using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Theming;
 using LineageClassicHunter.App.Threading;
@@ -104,6 +105,8 @@ public static class CompositionRoot
         services.AddSingleton<ISettingsService, UserSettingsService>();
         services.AddSingleton<IThemeService, WpfThemeService>();
         services.AddSingleton<ISettingsDialog, WpfSettingsDialog>();
+        services.AddSingleton<IReportExport, WpfReportExport>();
+        services.AddSingleton<IDiagnosticsDialog, WpfDiagnosticsDialog>();
         services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
         services.AddSingleton<ProcessSelectionViewModel>();
         services.AddSingleton<DashboardViewModel>();

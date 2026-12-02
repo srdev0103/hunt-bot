@@ -341,11 +341,21 @@ public sealed class MonitoringRegistrationTests
 {
     private static ServiceProvider Build(params (string Key, string Value)[] values)
     {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value)).Build();
         var services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IHuntingEngine>(new FakeHuntingEngine());
         services.AddSingleton<IAutomationEngine>(new FakeAutomationEngine());
         services.AddSingleton<IGameStateProvider>(new FakeGameStateProvider());
-        services.AddMonitoring(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value)).Build());
+        services.AddSingleton<LineageClassicHunter.Abstractions.Application.IApplicationManager>(new FakeApplicationManager());
+        services.AddSingleton<LineageClassicHunter.Abstractions.WindowsIntegration.IProcessMonitor>(new FakeProcessMonitor());
+        services.AddSingleton<LineageClassicHunter.Abstractions.WindowsIntegration.IWindowTracker>(new FakeWindowTracker());
+        services.AddSingleton<LineageClassicHunter.Abstractions.MemoryInspection.IMemoryInspector>(new FakeMemoryInspector());
+        services.AddSingleton<LineageClassicHunter.Abstractions.Detection.IMonsterDetector>(new FakeDetector());
+        services.AddSingleton<LineageClassicHunter.Abstractions.Tracking.IMonsterTracker>(new FakeTracker());
+        services.AddSingleton<IErrorLog>(new NoErrors());
+        services.AddSingleton<IPerformanceSource>(new FakeSource("Game State"));
+        services.AddMonitoring(configuration);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 
@@ -358,8 +368,19 @@ public sealed class MonitoringRegistrationTests
         var hunting = (FakeHuntingEngine)provider.GetRequiredService<IHuntingEngine>();
         var activity = provider.GetRequiredService<IActivityLogger>();
         Assert.NotNull(provider.GetRequiredService<IHuntingStatisticsMonitor>());
+        var performance = provider.GetRequiredService<IPerformanceMonitor>();
+        Assert.NotNull(provider.GetRequiredService<IRuntimeStatusMonitor>());
+        Assert.NotEmpty(provider.GetRequiredService<IDiagnosticsProvider>().Create().Sections);
 
         await module.InitializeAsync(TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (performance.Current.Metrics.Count == 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The performance monitor did not take its first sample.");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Contains(performance.Current.Metrics, m => m.Component == "Game State"); // Registered sources are collected.
         hunting.Publish(Snapshot(HuntingState.Searching, Stats(T0)), Move(HuntingState.Idle, HuntingState.Searching, T0));
         await module.ShutdownAsync(TestContext.Current.CancellationToken);
         hunting.Publish(Snapshot(HuntingState.Stopped, Stats(T0)), Move(HuntingState.Searching, HuntingState.Stopped, T0));
@@ -368,9 +389,26 @@ public sealed class MonitoringRegistrationTests
         Assert.False(hunting.HasSubscribers);
     }
 
+    private sealed class NoErrors : IErrorLog
+    {
+        public ErrorLogSnapshot Current => ErrorLogSnapshot.Empty;
+
+        public event EventHandler? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public void Clear()
+        {
+        }
+    }
+
     [Theory]
     [InlineData("Monitoring:ActivityCapacity", "0")]
     [InlineData("Monitoring:SessionHistoryCapacity", "0")]
+    [InlineData("Monitoring:SampleIntervalSeconds", "0")]
+    [InlineData("Monitoring:OverrunWarningSamples", "0")]
     public void InvalidSettings_FailOnResolve(string key, string value)
     {
         using var provider = Build((key, value));

@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Tracking.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,7 @@ public static class TrackingServiceCollectionExtensions
 
         services.TryAddSingleton<TrackingModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<TrackingModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<TrackingModule>());
         return services;
     }
 }

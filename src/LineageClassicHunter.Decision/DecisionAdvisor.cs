@@ -1,6 +1,7 @@
 using LineageClassicHunter.Abstractions.Decision;
 using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Tracking;
+using LineageClassicHunter.Infrastructure.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace LineageClassicHunter.Decision;
@@ -17,6 +18,7 @@ internal sealed partial class DecisionAdvisor : IDecisionAdvisor, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DecisionAdvisor> _logger;
     private readonly Lock _sync = new();
+    private readonly OperationRecorder _evaluations;
     private DecisionSnapshot _current = DecisionSnapshot.Initial;
     private DecisionMemory _memory = DecisionMemory.Empty;
     private bool _subscribed;
@@ -34,7 +36,11 @@ internal sealed partial class DecisionAdvisor : IDecisionAdvisor, IDisposable
         _engine = engine;
         _timeProvider = timeProvider;
         _logger = logger;
+        _evaluations = new OperationRecorder(timeProvider);
     }
+
+    /// <summary>Evaluation timings (Module 10 performance monitoring).</summary>
+    internal OperationMetrics EvaluationMetrics => _evaluations.Snapshot();
 
     public DecisionSnapshot Current
     {
@@ -84,6 +90,19 @@ internal sealed partial class DecisionAdvisor : IDecisionAdvisor, IDisposable
     public void Dispose() => Stop();
 
     public DecisionSnapshot Evaluate()
+    {
+        var started = _evaluations.Start();
+        try
+        {
+            return EvaluateCore();
+        }
+        finally
+        {
+            _evaluations.Record(started);
+        }
+    }
+
+    private DecisionSnapshot EvaluateCore()
     {
         DecisionSnapshot previous;
         DecisionSnapshot next;

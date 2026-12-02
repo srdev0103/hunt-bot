@@ -64,6 +64,25 @@ public sealed class CompositionRootTests : IDisposable
         Assert.NotNull(provider.GetRequiredService<IApplicationManager>());
     }
 
+    /// <summary>
+    /// The application manager depends on every module and Module 10 observes the application manager: that must not be a
+    /// constructor cycle (the container cannot detect it through factory registrations and would deadlock, not throw).
+    /// </summary>
+    [Fact(Timeout = 20_000)]
+    public async Task ApplicationManagerAndMonitoring_ResolveWithoutADependencyCycle()
+    {
+        await Task.Run(() =>
+        {
+            using var provider = BuildProvider(InMemory());
+
+            var manager = provider.GetRequiredService<IApplicationManager>();
+            var status = provider.GetRequiredService<Abstractions.Monitoring.IRuntimeStatusMonitor>().Current;
+
+            Assert.Equal(manager.State, status.Application);
+            Assert.NotEmpty(provider.GetRequiredService<Abstractions.Monitoring.IDiagnosticsProvider>().Create().Sections);
+        }, TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public void Container_ResolvesCoreServicesAsSingletons()
     {

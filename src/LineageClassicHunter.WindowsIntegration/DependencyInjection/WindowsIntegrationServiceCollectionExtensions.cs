@@ -1,4 +1,5 @@
 using LineageClassicHunter.Abstractions.Application;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.WindowsIntegration.Configuration;
 using LineageClassicHunter.WindowsIntegration.Native;
@@ -34,6 +35,7 @@ public static class WindowsIntegrationServiceCollectionExtensions
         // Lifecycle participation (same instance resolved as the module and as IApplicationModule).
         services.TryAddSingleton<WindowsIntegrationModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<WindowsIntegrationModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<WindowsIntegrationModule>());
 
         return services;
     }

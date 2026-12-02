@@ -6,6 +6,7 @@ using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Hunting;
 using LineageClassicHunter.Abstractions.Tracking;
 using LineageClassicHunter.Abstractions.MemoryInspection;
+using LineageClassicHunter.Abstractions.Monitoring;
 using LineageClassicHunter.Abstractions.WindowsIntegration;
 using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Tests.Fakes;
@@ -34,6 +35,8 @@ public sealed class DashboardViewModelTests
     private readonly FakeThemeService _theme = new();
     private readonly FakeSettingsDialog _settingsDialog = new();
     private ProcessSelectionViewModel? _processSelection;
+    private readonly FakeDiagnosticsDialog _diagnosticsDialog = new();
+    private readonly FakeStatisticsMonitor _statistics = new();
 
     private DashboardViewModel Create(IUiDispatcher? dispatcher = null) =>
         new(
@@ -54,7 +57,9 @@ public sealed class DashboardViewModelTests
             dispatcher ?? new ImmediateUiDispatcher(),
             _time,
             Options.Create(new ApplicationSettings { Title = "Test Title" }),
-            _processSelection = new ProcessSelectionViewModel(_processMonitor, new FakeWindowCandidates(), _hunting, dispatcher ?? new ImmediateUiDispatcher()));
+            _processSelection = new ProcessSelectionViewModel(_processMonitor, new FakeWindowCandidates(), _hunting, dispatcher ?? new ImmediateUiDispatcher()),
+            _diagnosticsDialog,
+            _statistics);
 
     [Theory]
     [InlineData(HuntingState.Idle, true, false, false, false)]
@@ -169,6 +174,46 @@ public sealed class DashboardViewModelTests
 
         _hunting.Publish(_hunting.Current with { Statistics = _hunting.Current.Statistics with { ProbableKills = 0 } });
         Assert.Equal("2 lost", vm.KillDetailText);
+    }
+
+    [Fact]
+    public void ALateOlderHuntingEvent_DoesNotOverwriteTheNewerState()
+    {
+        using var vm = Create();
+        var searching = HuntingSnapshot.Initial with { Sequence = 4, State = HuntingState.Searching };
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 5, State = HuntingState.Stopped });
+
+        _hunting.Deliver(searching); // A tick's event that was committed before Stop but delivered after it.
+
+        Assert.Equal("Stopped", vm.HuntingStatusText);
+        Assert.True(vm.StartCommand.CanExecute(null));
+        Assert.False(vm.StopCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DiagnosticsButton_OpensTheDiagnosticsWindow()
+    {
+        using var vm = Create();
+
+        vm.OpenDiagnosticsCommand.Execute(null);
+
+        Assert.Equal(1, _diagnosticsDialog.Shown);
+    }
+
+    [Fact]
+    public void KillRate_IsShownAfterAMinuteOfActiveHunting_AndFollowsTheStatistics()
+    {
+        using var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        _hunting.Publish(HuntingSnapshot.Initial with { Sequence = 1, State = HuntingState.Attacking, Statistics = HuntingStatistics.Empty with { StartedAt = _time.Now } });
+
+        _statistics.Publish(HuntingStatisticsReport.Empty with { ActiveTime = TimeSpan.FromSeconds(20), ConfirmedKills = 1 });
+        Assert.Null(vm.KillRateText); // 180/h after 20 s would be misleading.
+
+        _statistics.Publish(HuntingStatisticsReport.Empty with { ActiveTime = TimeSpan.FromMinutes(30), ConfirmedKills = 6 });
+        Assert.Equal("12.0/h", vm.KillRateText);
+        Assert.Contains(nameof(DashboardViewModel.KillRateText), changed);
     }
 
     [Fact]
@@ -376,6 +421,7 @@ public sealed class DashboardViewModelTests
         Assert.False(_memoryInspector.HasSubscribers);
         Assert.False(_gameState.HasSubscribers);
         Assert.False(_detector.HasSubscribers || _tracker.HasSubscribers || _decision.HasSubscribers || _hunting.HasSubscribers || _automation.HasSubscribers);
+        Assert.False(_statistics.HasSubscribers);
     }
 
     [Fact]
