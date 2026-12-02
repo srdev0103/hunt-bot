@@ -131,6 +131,7 @@ internal sealed partial class MonsterTracker : IMonsterTracker, IDisposable
             var now = _timeProvider.GetUtcNow();
             IncorporateGameState(_gameState.Current, now);
             IncorporateDetections(_detector.Current, now);
+            AgeVisualTracks(now);
 
             var monsters = _tracks.Values.Select(t => t.ToModel()).ToArray();
             if (monsters.SequenceEqual(previous.Monsters))
@@ -261,6 +262,15 @@ internal sealed partial class MonsterTracker : IMonsterTracker, IDisposable
             {
                 _tracks.Remove(track.TrackId);
             }
+        }
+    }
+
+    /// <summary>Drops visual-only tracks not confirmed for <see cref="TrackingSettings.MaxVisualTrackAgeSeconds"/>, frames or not.</summary>
+    private void AgeVisualTracks(DateTimeOffset now)
+    {
+        foreach (var stale in _tracks.Values.Where(t => t.SourceId is null && (now - t.LastSeen).TotalSeconds > _settings.MaxVisualTrackAgeSeconds).ToArray())
+        {
+            _tracks.Remove(stale.TrackId);
         }
     }
 

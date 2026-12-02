@@ -348,12 +348,84 @@ public sealed class MonsterTrackerTests
     public async Task Module_StartsAndStopsTheTracker()
     {
         using var tracker = Create();
-        var module = new TrackingModule(tracker);
+        await using var module = new TrackingModule(tracker, Options.Create(new TrackingSettings()), _time, NullLogger<TrackingModule>.Instance);
 
         await module.InitializeAsync(TestContext.Current.CancellationToken);
         Assert.True(_state.HasSubscribers);
 
         await module.ShutdownAsync(TestContext.Current.CancellationToken);
         Assert.False(_state.HasSubscribers);
+    }
+
+    // ---------------- Time-based ageing of visual-only tracks (correction C9) ----------------
+
+    [Fact]
+    public void VisualOnlyTrack_AgesOutByTime_EvenWithoutNewDetectionFrames()
+    {
+        using var tracker = Create(s => s.MaxVisualTrackAgeSeconds = 3);
+        _detector.Publish(Now, Seen(50, 50));
+        Assert.Single(tracker.Update().Monsters);
+
+        _time.Advance(TimeSpan.FromSeconds(2.9));
+        Assert.Single(tracker.Update().Monsters); // No new frame (detection stopped), but not old enough yet.
+
+        _time.Advance(TimeSpan.FromSeconds(0.2));
+        Assert.Empty(tracker.Update().Monsters);
+    }
+
+    [Fact]
+    public void GameStateTracks_DoNotAgeByTime_AndConfirmedVisualTracksStay()
+    {
+        using var tracker = Create(s => s.MaxVisualTrackAgeSeconds = 1);
+        _state.Publish(Now, Monster(1, 10, 10));
+        _detector.Publish(Now, Seen(40, 40));
+        tracker.Update();
+
+        _time.Advance(TimeSpan.FromSeconds(0.8));
+        _detector.Publish(Now, Seen(40.2, 40)); // Confirmed again in time.
+        _time.Advance(TimeSpan.FromSeconds(0.8));
+        var monsters = tracker.Update().Monsters;
+
+        Assert.Equal(2, monsters.Count);
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal(1L, Assert.Single(tracker.Update().Monsters).SourceId); // Only the game-state track remains.
+    }
+
+    [Fact]
+    public async Task TheModulesAgeingTimer_RemovesStaleVisualTracks_WithoutAnyEvent()
+    {
+        var clock = TimeProvider.System;
+        using var tracker = new MonsterTracker(_state, _detector, Options.Create(new TrackingSettings { MaxVisualTrackAgeSeconds = 0.2 }), clock, NullLogger<MonsterTracker>.Instance);
+        await using var module = new TrackingModule(tracker, Options.Create(new TrackingSettings { AgeingIntervalMilliseconds = 50 }), clock, NullLogger<TrackingModule>.Instance);
+        await module.InitializeAsync(TestContext.Current.CancellationToken);
+        _detector.Publish(clock.GetUtcNow(), Seen(50, 50));
+        Assert.Single(tracker.Current.Monsters);
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (tracker.Current.Monsters.Count > 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The stale visual track was not aged out.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        await module.ShutdownAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData("Tracking:MaxVisualTrackAgeSeconds", "0")]
+    [InlineData("Tracking:AgeingIntervalMilliseconds", "10")]
+    public void InvalidAgeingSettings_AreRejected(string key, string value)
+    {
+        var settings = new TrackingSettings();
+        if (key.EndsWith("Seconds", StringComparison.Ordinal))
+        {
+            settings.MaxVisualTrackAgeSeconds = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            settings.AgeingIntervalMilliseconds = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Assert.True(new TrackingSettingsValidator().Validate(null, settings).Failed);
     }
 }

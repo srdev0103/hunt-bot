@@ -197,6 +197,22 @@ public sealed class BoundaryIntegrationTests
         await HunterHost.WaitUntil(() => host.World.AliveMonsters == 0, "the monster is found and killed once capture works");
     }
 
+    [Fact]
+    public async Task DetectionStopping_LetsVisualOnlyTracksAgeOut_ByTime()
+    {
+        await using var host = HunterHost.Create(
+            new Dictionary<string, string?> { ["Tracking:MaxVisualTrackAgeSeconds"] = "0.5", ["Tracking:AgeingIntervalMilliseconds"] = "100" },
+            exposure: WorldExposure.MemoryPlayer | WorldExposure.Screen);
+        host.World.AddMonster(1, "Orc", 3, 0);
+        await host.StartAsync();
+        await HunterHost.WaitUntil(() => Tracker(host).Current.Monsters.Count == 1, "the visual-only track exists");
+
+        host.Screen!.FailCaptures = true; // No more detection frames at all (as when the window loses the foreground).
+
+        await HunterHost.WaitUntil(() => Tracker(host).Current.Monsters.Count == 0, "the stale visual track ages out by time");
+        Assert.Equal(DetectionStatus.CaptureFailed, Detector(host).Current.Status);
+    }
+
     // ---------------- Simulation data source ----------------
 
     [Fact]

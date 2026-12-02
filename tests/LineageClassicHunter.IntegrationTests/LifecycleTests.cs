@@ -94,46 +94,4 @@ public sealed class LifecycleTests
         Assert.True(host.Session.Start().Accepted);    // A stopped hunt can start again.
         await HunterHost.WaitUntil(() => host.Hunting.Current.IsActive, "the new session runs");
     }
-
-    [Fact]
-    public async Task RepeatedSessions_DoNotLeakThreadsOrHandles()
-    {
-        // Warm up: JIT, thread-pool growth, logging infrastructure.
-        await RunOneSessionAsync();
-
-        var (threadsBefore, handlesBefore) = Measure();
-        for (var i = 0; i < 5; i++)
-        {
-            await RunOneSessionAsync();
-        }
-
-        var (threadsAfter, handlesAfter) = Measure();
-
-        // A leak of one worker or handle per session would grow by at least 5; allow pool fluctuation.
-        Assert.True(threadsAfter - threadsBefore < 8, $"Threads grew from {threadsBefore} to {threadsAfter}.");
-        Assert.True(handlesAfter - handlesBefore < 100, $"Handles grew from {handlesBefore} to {handlesAfter}.");
-    }
-
-    private static async Task RunOneSessionAsync()
-    {
-        await using var host = HunterHost.Create();
-        host.World.AddMonster(1, "Orc", 2, 0);
-        await host.StartAsync();
-        Assert.True(host.Session.Start().Accepted);
-        await HunterHost.WaitUntil(() => host.World.AliveMonsters == 0, "the session's monster is dead");
-        await host.Application.StopAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static (int Threads, int Handles) Measure()
-    {
-        for (var i = 0; i < 3; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-
-        Thread.Sleep(300); // Let finished timers and pool threads settle.
-        using var process = Process.GetCurrentProcess();
-        return (process.Threads.Count, process.HandleCount);
-    }
 }

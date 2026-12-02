@@ -21,6 +21,17 @@ public sealed class TrackingSettings
 
     /// <summary>Only associate a detection with a track whose name equals the detection label (when the name is known).</summary>
     public bool RequireLabelMatch { get; set; } = true;
+
+    /// <summary>
+    /// A visual-only track not confirmed for this long is dropped, even when no new detection frames arrive (e.g. the
+    /// game window lost the foreground, so detection stopped). Complements <see cref="MaxMissedFrames"/>.
+    /// </summary>
+    public double MaxVisualTrackAgeSeconds { get; set; } = 3;
+
+    /// <summary>How often the tracker re-checks track ages when nothing else changes (it is otherwise event-driven).</summary>
+    public int AgeingIntervalMilliseconds { get; set; } = 500;
+
+    public TimeSpan AgeingInterval => TimeSpan.FromMilliseconds(AgeingIntervalMilliseconds);
 }
 
 public sealed class TrackingSettingsValidator : IValidateOptions<TrackingSettings>
@@ -44,6 +55,16 @@ public sealed class TrackingSettingsValidator : IValidateOptions<TrackingSetting
         if (options.VelocitySmoothing is <= 0 or > 1)
         {
             failures.Add($"{section}:{nameof(options.VelocitySmoothing)} must be greater than 0 and at most 1.");
+        }
+
+        if (!(options.MaxVisualTrackAgeSeconds > 0))
+        {
+            failures.Add($"{section}:{nameof(options.MaxVisualTrackAgeSeconds)} must be positive.");
+        }
+
+        if (options.AgeingIntervalMilliseconds is < 50 or > 10_000)
+        {
+            failures.Add($"{section}:{nameof(options.AgeingIntervalMilliseconds)} must be between 50 and 10000.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

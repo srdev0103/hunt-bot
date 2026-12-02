@@ -224,6 +224,7 @@ dotnet run --project src/LineageClassicHunter.App
 | `Detection:Enabled` / `PollingIntervalMilliseconds` | `true` / `300`        | Visual detection on/off and interval                   |
 | `Detection:RequireForegroundWindow`              | `true`                   | Capture only while the game is in front                |
 | `Detection:Templates`                            | `[]`                     | `{ Label, Path, Threshold }` per monster sprite        |
+| `Tracking:MaxVisualTrackAgeSeconds` / `AgeingIntervalMilliseconds` | `3` / `500` | Drop visual-only tracks not confirmed for this long (also when detection stops); how often ages are checked |
 | `ScreenAnalysis:Enabled` / `PollingIntervalMilliseconds` / `RequireForegroundWindow` | `true` / `250` / `true` | Screen analysis on/off, interval, foreground-only |
 | `ScreenAnalysis:Bars`                            | `[]`                     | `{ Field (Player.Hp/Player.Mp), Region, Direction, HueMin/Max, SaturationMin/Max, ValueMin/Max, MinLineCoverage }` |
 | `ScreenAnalysis:Indicators`                      | `[]`                     | `{ Name (Player.Dead), Template, Region, Threshold }`  |
