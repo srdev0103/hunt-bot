@@ -17,7 +17,8 @@ namespace LineageClassicHunter.Decision;
 /// <item><b>Priority score</b>: <c>priority × PriorityWeight + (1 − HP) × LowHpWeight − distance × DistanceWeight</c>;
 /// ties are broken by distance, then track ID, so the choice is deterministic.</item>
 /// <item><b>Switching</b>: an engaged target is kept (with the larger leash range) unless it becomes invalid, makes no
-/// progress for <c>StuckTimeoutSeconds</c> (then it is ignored for a while), or another candidate beats it by <c>SwitchMargin</c>.</item>
+/// progress against its baseline for <c>StuckTimeoutSeconds</c> (or, within attack range with HP unknown, for
+/// <c>UnknownHpAttackTimeoutSeconds</c>; then it is ignored for a while), or another candidate beats it by <c>SwitchMargin</c>.</item>
 /// </list>
 /// </remarks>
 internal sealed class TargetSelector : ITargetSelector
@@ -79,14 +80,15 @@ internal sealed class TargetSelector : ITargetSelector
             return Replace(current.TrackId, $"Target lost ({why}).");
         }
 
-        // Progress: HP fell, or (while approaching) the distance shrank.
-        var progressed = (engaged.Monster.HpRatio is { } hp && current.LastHpRatio is { } lastHp && hp < lastHp)
-            || engaged.Distance <= current.LastDistance - _settings.ProgressDistance;
-        var lastProgress = progressed ? now : current.LastProgressAt;
-        if ((now - lastProgress).TotalSeconds > _settings.StuckTimeoutSeconds)
+        var progress = EvaluateProgress(current, engaged, now);
+        if (progress.TimeoutSeconds is { } timeout && (now - progress.ClockStart).TotalSeconds > timeout)
         {
             ignoredUntil[current.TrackId] = now.AddSeconds(_settings.IgnoreStuckTargetSeconds);
-            return Replace(current.TrackId, $"Target abandoned: no progress for {Format(_settings.StuckTimeoutSeconds)} s.");
+            return Replace(
+                current.TrackId,
+                progress.HpUnknownInRange
+                    ? $"Target abandoned: attacked for {Format(timeout)} s without evidence of damage (HP unknown)."
+                    : $"Target abandoned: no progress for {Format(timeout)} s.");
         }
 
         var challenger = ranked.FirstOrDefault(c => c.Monster.TrackId != current.TrackId);
@@ -95,8 +97,7 @@ internal sealed class TargetSelector : ITargetSelector
             return Result(challenger, TargetChange.Switched, $"Switched: a target scores {Format(challenger.Score - engaged.Score)} higher (margin {Format(_settings.SwitchMargin)}).");
         }
 
-        var kept = current with { LastHpRatio = engaged.Monster.HpRatio, LastDistance = engaged.Distance, LastProgressAt = lastProgress };
-        return new TargetSelection(engaged.Monster, Round(engaged.Distance), kept, TargetChange.Kept, "Keeping the engaged target.", evaluations, ignoredUntil);
+        return new TargetSelection(engaged.Monster, Round(engaged.Distance), progress.Lock, TargetChange.Kept, "Keeping the engaged target.", evaluations, ignoredUntil);
 
         TargetSelection Replace(long previousTrackId, string reason)
         {
@@ -163,6 +164,61 @@ internal sealed class TargetSelector : ITargetSelector
         var range = isCurrent ? _settings.LeashDistance : _settings.MaxTargetDistance;
         return distance > range ? "out of range" : null;
     }
+
+    /// <summary>
+    /// Compares the engaged target with its baseline (HP and distance at the last progress) and returns the updated lock
+    /// and the stuck timeout that applies now (<c>null</c> = no timeout).
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>Progress = HP fell below the baseline HP, or the distance shrank to at most baseline − <c>ProgressDistance</c>.
+    /// Only then do the baselines move, so steady progress accumulates and back-and-forth movement or regeneration does not count.</item>
+    /// <item>The first time the target's HP becomes known, it becomes the HP baseline and restarts the clock: from then on
+    /// damage can be measured. The HP baseline is kept if HP becomes unknown again, so this can happen once per lock.</item>
+    /// <item>Within attack range with HP unknown there is no evidence of damage: <c>UnknownHpAttackTimeoutSeconds</c>
+    /// applies (0 = never abandon) instead of <c>StuckTimeoutSeconds</c>.</item>
+    /// <item>Out of attack range, the approach is measured from the later of the last progress and the last time the
+    /// target was in range, so a monster stepping back during a long fight gets a fresh <c>StuckTimeoutSeconds</c> window.
+    /// A target bouncing in and out of range stays bounded by the in-range timeout, which this does not reset.</item>
+    /// </list>
+    /// </remarks>
+    private Progress EvaluateProgress(TargetLock current, Candidate engaged, DateTimeOffset now)
+    {
+        var hp = engaged.Monster.HpRatio;
+        var distance = engaged.Distance;
+        var inRange = distance <= _settings.AttackRange;
+
+        var hpFell = hp is { } h && current.BaselineHpRatio is { } baseHp && h < baseHp;
+        var closer = distance <= current.BaselineDistance - _settings.ProgressDistance;
+        var hpFirstKnown = hp is not null && current.BaselineHpRatio is null;
+
+        var next = hpFell || closer
+            ? current with { BaselineHpRatio = hp ?? current.BaselineHpRatio, BaselineDistance = distance, LastProgressAt = now }
+            : hpFirstKnown
+                ? current with { BaselineHpRatio = hp, LastProgressAt = now }
+                : current;
+        if (inRange)
+        {
+            next = next with { LastInRangeAt = now };
+        }
+
+        if (!inRange)
+        {
+            var since = current.LastInRangeAt is { } left && left > next.LastProgressAt ? left : next.LastProgressAt;
+            return new Progress(next, since, _settings.StuckTimeoutSeconds, false);
+        }
+
+        if (hp is null)
+        {
+            double? unknownHpTimeout = _settings.UnknownHpAttackTimeoutSeconds > 0 ? _settings.UnknownHpAttackTimeoutSeconds : null;
+            return new Progress(next, next.LastProgressAt, unknownHpTimeout, true);
+        }
+
+        return new Progress(next, next.LastProgressAt, _settings.StuckTimeoutSeconds, false);
+    }
+
+    /// <summary>Result of <see cref="EvaluateProgress"/>: the updated lock and when the stuck clock started (null timeout = none).</summary>
+    private sealed record Progress(TargetLock Lock, DateTimeOffset ClockStart, double? TimeoutSeconds, bool HpUnknownInRange);
 
     private double Score(TrackedMonster monster, double distance)
     {

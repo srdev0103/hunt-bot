@@ -319,11 +319,31 @@ public sealed class DecisionRegistrationTests
     [InlineData("Decision:RestUntilHpRatio", "0.1")]
     [InlineData("Decision:MinVisualConfidence", "-1")]
     [InlineData("Decision:SwitchMargin", "-1")]
+    [InlineData("Decision:UnknownHpAttackTimeoutSeconds", "-1")]
     public void InvalidSettings_FailOnResolve(string key, string value)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
         using var provider = new ServiceCollection().AddDecisionEngine(configuration).BuildServiceProvider();
 
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<DecisionSettings>>().Value);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("300", 300)]
+    public void UnknownHpAttackTimeout_IsConfigurable_AndZeroIsAllowed(string value, double expected)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Decision:UnknownHpAttackTimeoutSeconds"] = value })
+            .Build();
+        using var provider = new ServiceCollection().AddDecisionEngine(configuration).BuildServiceProvider();
+
+        Assert.Equal(expected, provider.GetRequiredService<IOptions<DecisionSettings>>().Value.UnknownHpAttackTimeoutSeconds);
+    }
+
+    [Fact]
+    public void UnknownHpAttackTimeout_DefaultsTo60Seconds()
+    {
+        Assert.Equal(60, new DecisionSettings().UnknownHpAttackTimeoutSeconds);
     }
 }

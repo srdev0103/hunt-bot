@@ -56,7 +56,16 @@ public sealed class DecisionSettings
     public double SwitchMargin { get; set; } = 5;
 
     /// <summary>An engaged target with no progress (HP not falling, distance not shrinking) for this long is abandoned.</summary>
+    /// <remarks>Not applied to a target within <see cref="AttackRange"/> whose HP is unknown; see <see cref="UnknownHpAttackTimeoutSeconds"/>.</remarks>
     public double StuckTimeoutSeconds { get; set; } = 8;
+
+    /// <summary>
+    /// Upper bound for attacking a target within <see cref="AttackRange"/> whose HP is unknown (e.g. a visual-only track):
+    /// without HP there is no evidence of damage, so only this timeout protects against attacking an unhittable target
+    /// forever. 0 disables it (such a target is then only left when it dies, vanishes, leaves the leash range or is
+    /// outscored by <see cref="SwitchMargin"/>).
+    /// </summary>
+    public double UnknownHpAttackTimeoutSeconds { get; set; } = 60;
 
     /// <summary>An abandoned (stuck) target is ignored for this long.</summary>
     public double IgnoreStuckTargetSeconds { get; set; } = 30;
@@ -116,6 +125,7 @@ public sealed class DecisionSettingsValidator : IValidateOptions<DecisionSetting
         Require(options.PriorityWeight >= 0 && options.LowHpWeight >= 0 && options.DistanceWeight >= 0, "Weights must not be negative.");
         Require(options.SwitchMargin >= 0, "SwitchMargin must not be negative.");
         Require(options.StuckTimeoutSeconds > 0 && options.IgnoreStuckTargetSeconds >= 0, "StuckTimeoutSeconds must be positive and IgnoreStuckTargetSeconds not negative.");
+        Require(options.UnknownHpAttackTimeoutSeconds >= 0, "UnknownHpAttackTimeoutSeconds must not be negative (0 disables it).");
         Require(options.ProgressDistance >= 0, "ProgressDistance must not be negative.");
         Require(options.MaxTrackAgeSeconds > 0, "MaxTrackAgeSeconds must be positive.");
         Require(Ratio(options.MinVisualConfidence), "MinVisualConfidence must be between 0 and 1.");

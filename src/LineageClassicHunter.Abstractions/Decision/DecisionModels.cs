@@ -38,12 +38,28 @@ public enum TargetChange
 }
 
 /// <summary>The engaged target and the progress information used to detect a stuck fight.</summary>
+/// <remarks>
+/// Progress is measured against a <b>baseline</b>: the target's HP and distance at the last moment progress was made.
+/// The baseline changes only when progress is made (HP fell below it, or the distance shrank by at least
+/// <c>ProgressDistance</c>), so slow but steady progress accumulates instead of being lost tick by tick, and a target
+/// that only moves back and forth or regenerates does not count as progress.
+/// </remarks>
 /// <param name="TrackId">Tracked monster ID.</param>
 /// <param name="AcquiredAt">When it was selected.</param>
-/// <param name="LastHpRatio">Target HP at the last decision, if known.</param>
-/// <param name="LastDistance">Distance at the last decision.</param>
-/// <param name="LastProgressAt">Last time HP fell or the distance shrank.</param>
-public sealed record TargetLock(long TrackId, DateTimeOffset AcquiredAt, double? LastHpRatio, double LastDistance, DateTimeOffset LastProgressAt);
+/// <param name="BaselineHpRatio">Target HP at the last progress (or its first known HP), if known.</param>
+/// <param name="BaselineDistance">Distance at the last progress.</param>
+/// <param name="LastProgressAt">Last time progress was made (or the target's HP first became known).</param>
+/// <param name="LastInRangeAt">
+/// Last time the target was within attack range. When a target steps out of range, the approach gets a fresh
+/// stuck window from this moment, so a long fight is not abandoned the instant the monster steps back.
+/// </param>
+public sealed record TargetLock(
+    long TrackId,
+    DateTimeOffset AcquiredAt,
+    double? BaselineHpRatio,
+    double BaselineDistance,
+    DateTimeOffset LastProgressAt,
+    DateTimeOffset? LastInRangeAt = null);
 
 /// <summary>
 /// Everything the engine remembers between decisions. Passed in and returned explicitly, so every decision is a pure

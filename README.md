@@ -164,7 +164,9 @@ dotnet run --project src/LineageClassicHunter.App
 | `Decision:TargetPriorities` / `AllowedTargets` / `IgnoredTargets` | `{}` / `[]` / `[]` | Priority by monster name; name filters |
 | `Decision:PriorityWeight` / `LowHpWeight` / `DistanceWeight` | `10` / `5` / `1` | Score weights                                    |
 | `Decision:SwitchMargin`                          | `5`                      | Score lead needed to switch targets                    |
-| `Decision:StuckTimeoutSeconds` / `IgnoreStuckTargetSeconds` | `8` / `30`    | Abandon a target without progress; ignore it for a while |
+| `Decision:StuckTimeoutSeconds` / `IgnoreStuckTargetSeconds` | `8` / `30`    | Abandon a target without progress (HP falling or distance shrinking, measured against the last progress); ignore it for a while |
+| `Decision:UnknownHpAttackTimeoutSeconds`         | `60`                     | Limit for attacking a target in range whose HP cannot be read (no damage evidence); `0` = no limit. Also in the Settings panel |
+| `Decision:ProgressDistance`                      | `0.5`                    | Distance decrease that counts as approach progress     |
 | `Decision:MaxTrackAgeSeconds` / `AllowVisualOnlyTargets` / `MinVisualConfidence` | `2` / `true` / `0.85` | Candidate validation |
 | `Decision:HealHpRatio` / `HealingCooldownSeconds` | `0.5` / `3`             | Healing rule                                           |
 | `Decision:RestHpRatio` / `RestMpRatio` / `RestUntilHpRatio` | `0.6` / `0.2` / `0.9` | Resting rule                                 |

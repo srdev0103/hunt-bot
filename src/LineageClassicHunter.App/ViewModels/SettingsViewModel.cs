@@ -30,6 +30,7 @@ public sealed class SettingsViewModel : ObservableObject
     internal const string AttackRangeKey = "Decision:AttackRange";
     internal const string MaxTargetDistanceKey = "Decision:MaxTargetDistance";
     internal const string LeashDistanceKey = "Decision:LeashDistance";
+    internal const string UnknownHpAttackTimeoutKey = "Decision:UnknownHpAttackTimeoutSeconds";
     internal const string HealHpRatioKey = "Decision:HealHpRatio";
     internal const string RestHpRatioKey = "Decision:RestHpRatio";
     internal const string RestMpRatioKey = "Decision:RestMpRatio";
@@ -53,7 +54,7 @@ public sealed class SettingsViewModel : ObservableObject
     private static readonly string[] TextKeys =
     [
         WindowTitleKey, WindowClassKey, DataSourceKey, AttackRangeKey, MaxTargetDistanceKey, LeashDistanceKey,
-        HealHpRatioKey, RestHpRatioKey, RestMpRatioKey, HealKeyKey, RestKeyKey, AttackRepeatKey, MoveRepeatKey,
+        UnknownHpAttackTimeoutKey, HealHpRatioKey, RestHpRatioKey, RestMpRatioKey, HealKeyKey, RestKeyKey, AttackRepeatKey, MoveRepeatKey,
         ProjectionModeKey, TileWidthKey, TileHeightKey, PlayerScreenXKey, PlayerScreenYKey,
     ];
 
@@ -171,6 +172,9 @@ public sealed class SettingsViewModel : ObservableObject
     public string MaxTargetDistance { get => Text(MaxTargetDistanceKey); set => SetText(MaxTargetDistanceKey, value); }
 
     public string LeashDistance { get => Text(LeashDistanceKey); set => SetText(LeashDistanceKey, value); }
+
+    /// <summary>Seconds a target in attack range with unknown HP may be attacked without evidence of damage (0 = no limit).</summary>
+    public string UnknownHpAttackTimeout { get => Text(UnknownHpAttackTimeoutKey); set => SetText(UnknownHpAttackTimeoutKey, value); }
 
     /// <summary>Priorities as <c>Name=number</c> pairs, comma-separated.</summary>
     public string TargetPriorities

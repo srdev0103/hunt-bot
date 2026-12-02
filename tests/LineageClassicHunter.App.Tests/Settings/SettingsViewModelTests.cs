@@ -105,6 +105,31 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Empty(_theme.Applied);
     }
 
+    [Fact]
+    public void UnknownHpAttackTimeout_IsEditable_SavedAndReopened()
+    {
+        var first = Create();
+        Assert.Equal("60", first.UnknownHpAttackTimeout); // Shipped default.
+
+        first.UnknownHpAttackTimeout = "0"; // 0 = no limit.
+        Assert.True(first.Save());
+
+        Assert.Equal("0", _folder.UserValues()["Decision:UnknownHpAttackTimeoutSeconds"]);
+        Assert.Equal("0", Create().UnknownHpAttackTimeout);
+    }
+
+    [Fact]
+    public void NegativeUnknownHpAttackTimeout_IsRejected()
+    {
+        var vm = Create();
+        vm.UnknownHpAttackTimeout = "-5";
+
+        Assert.False(vm.Save());
+
+        Assert.Contains("UnknownHpAttackTimeoutSeconds", vm.Errors, StringComparison.Ordinal);
+        Assert.False(File.Exists(_folder.UserFile));
+    }
+
     [Theory]
     [InlineData("Orc")]
     [InlineData("Orc=high")]

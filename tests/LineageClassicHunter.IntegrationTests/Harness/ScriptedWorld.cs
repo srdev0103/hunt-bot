@@ -47,6 +47,9 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
 
     public double MoveStep { get; set; } = 3;
 
+    /// <summary>False hides monster HP from the application (like a visual-only track or a memory table without HP).</summary>
+    public bool ReportMonsterHp { get; set; } = true;
+
     public int Hits { get; private set; }
 
     public int Moves { get; private set; }
@@ -117,7 +120,7 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
                 Position = new WorldPosition(_playerX, _playerY, MapId),
             };
             var monsters = _monsters.Values
-                .Select(m => new MonsterState(m.Id, m.Name, new WorldPosition(m.X, m.Y, MapId), Math.Max(0, m.HpRatio), m.HpRatio > 0))
+                .Select(m => new MonsterState(m.Id, m.Name, new WorldPosition(m.X, m.Y, MapId), ReportMonsterHp ? Math.Max(0, m.HpRatio) : null, m.HpRatio > 0))
                 .ToArray();
             return new GameStateContribution(Name, Kind, true, client, player, monsters, [], null);
         }

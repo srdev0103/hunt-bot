@@ -175,7 +175,7 @@ public sealed class TargetSelectorTests
 
         var selection = Select(Create(), current, T0.AddSeconds(3), null, Monster(1, 101, 100, hp: 0.7, lastSeen: T0.AddSeconds(3)));
 
-        Assert.Equal(new TargetLock(1, T0, 0.7, 1, T0.AddSeconds(3)), selection.NextLock);
+        Assert.Equal(new TargetLock(1, T0, 0.7, 1, T0.AddSeconds(3), LastInRangeAt: T0.AddSeconds(3)), selection.NextLock);
     }
 
     [Fact]

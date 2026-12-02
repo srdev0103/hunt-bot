@@ -182,9 +182,26 @@ and returned. The same input always gives the same decision.
    Every rejection is recorded with its reason.
 2. *Score*: `priority × PriorityWeight + (1 − HP) × LowHpWeight − distance × DistanceWeight`; ties are broken by
    distance, then track ID.
-3. *Switching*: keep the engaged target unless it becomes invalid, makes **no progress** (HP not falling and distance not
-   shrinking) for `StuckTimeoutSeconds` (then ignore it for `IgnoreStuckTargetSeconds`), or another candidate beats it
-   by more than `SwitchMargin` (hysteresis).
+3. *Switching*: keep the engaged target unless it becomes invalid, is **stuck** (below; then it is ignored for
+   `IgnoreStuckTargetSeconds`), or another candidate beats it by more than `SwitchMargin` (hysteresis).
+
+**Stuck detection** (`TargetLock` baselines, D55):
+
+- *Progress* = HP fell below the **baseline** HP, or the distance shrank to baseline − `ProgressDistance` or less. The
+  baseline is the HP and distance at the last progress and only moves on progress, so slow steady approaches accumulate,
+  while back-and-forth movement and regeneration do not count. The first time a target's HP becomes known it becomes the
+  HP baseline and restarts the clock (once per lock).
+- Which timeout applies:
+
+| Situation | Clock starts at | Timeout |
+|---|---|---|
+| Within `AttackRange`, HP known | last progress | `StuckTimeoutSeconds` (8 s) |
+| Within `AttackRange`, HP **unknown** (visual-only track, memory without HP) | last progress | `UnknownHpAttackTimeoutSeconds` (60 s; `0` = none) |
+| Out of range (approaching) | later of last progress and `LastInRangeAt` | `StuckTimeoutSeconds` |
+
+  Without HP there is no evidence of damage, so the unknown-HP timeout is only an upper bound against unhittable
+  targets. A monster that steps back during a long fight gets a fresh approach window, but coming back into range is not
+  progress, so a target bouncing in and out of range stays bounded by the in-range timeout.
 
 **Distance evaluation**: Chebyshev (default; a diagonal tile step costs 1), Euclidean or Manhattan; positions on different
 maps have no distance.
@@ -415,3 +432,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D52 | System tests replace only the edges (window, game, OS input) and build everything else with the real composition root | Tests the shipped wiring and settings, not a test-specific assembly of modules |
 | D53 | `Automation` grants `InternalsVisibleTo` to `IntegrationTests` (for `IInputSender`) | The SendInput sender is internal by design; the alternative, making it public, would widen the module's API |
 | D54 | A failing game-state provider is reported as a **Warning** (was Error) | Found by integration testing: one broken supplementary provider kept the state Partial and stopped hunting although the main provider's data was complete and valid. A failing sole provider still leaves core data missing, so the state is not Ready |
+| D55 | Correction C1 (approved): stuck detection measures progress against a baseline (`TargetLock.BaselineHpRatio` / `BaselineDistance`, renamed from `LastHpRatio` / `LastDistance`); new `TargetLock.LastInRangeAt` (optional, trailing) and `Decision:UnknownHpAttackTimeoutSeconds` (default 60 s, `0` = off) | Found by the audit: progress was compared tick to tick, so slow approaches never counted, and a target in range with unknown HP was abandoned after 8 s although being attacked. `LastInRangeAt` was added during implementation: without it, an unknown-HP monster stepping back after a long fight was abandoned instantly |

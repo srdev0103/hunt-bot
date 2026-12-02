@@ -149,6 +149,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Attack range (tiles)" />
@@ -183,6 +184,11 @@
 
                             <TextBlock Grid.Row="8" Style="{StaticResource FieldLabel}" Text="Rest below MP ratio" />
                             <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding RestMpRatio, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Grid.Row="9" Style="{StaticResource FieldLabel}" Text="Unknown-HP attack limit (s)" />
+                            <TextBox Grid.Row="9" Grid.Column="1" Text="{Binding UnknownHpAttackTimeout, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Unknown-HP attack limit"
+                                     ToolTip="How long a monster in attack range whose HP cannot be read is attacked before it is given up as unhittable. 0 = no limit." />
                         </Grid>
                     </StackPanel>
                 </Border>
