@@ -68,15 +68,36 @@ internal sealed class SyntheticScreen : IScreenCapture, IDisposable
     /// <summary>When true, capture fails (returns no image), like a failing BitBlt.</summary>
     public bool FailCaptures { get; set; }
 
+    /// <summary>Draws the player's HP bar (red, filled by the world's HP) at <see cref="HpBar"/>.</summary>
+    public bool DrawHpBar { get; init; }
+
+    /// <summary>The HP bar's place in the client area.</summary>
+    public static Rect HpBar { get; } = new(20, 20, 200, 12);
+
     /// <summary>Configuration that enables detection with this screen's templates (flat configuration keys).</summary>
     public IReadOnlyDictionary<string, string?> Settings()
     {
         var settings = new Dictionary<string, string?>
         {
+            ["ScreenAnalysis:PollingIntervalMilliseconds"] = "50",
             ["Detection:Enabled"] = "true",
             ["Detection:PollingIntervalMilliseconds"] = "50",
             ["Detection:RequireForegroundWindow"] = "true",
         };
+        if (DrawHpBar)
+        {
+            const string bar = "ScreenAnalysis:Bars:0";
+            settings[$"{bar}:Field"] = "Player.Hp";
+            settings[$"{bar}:Region:X"] = HpBar.X.ToString(CultureInfo.InvariantCulture);
+            settings[$"{bar}:Region:Y"] = HpBar.Y.ToString(CultureInfo.InvariantCulture);
+            settings[$"{bar}:Region:Width"] = HpBar.Width.ToString(CultureInfo.InvariantCulture);
+            settings[$"{bar}:Region:Height"] = HpBar.Height.ToString(CultureInfo.InvariantCulture);
+            settings[$"{bar}:HueMin"] = "170";
+            settings[$"{bar}:HueMax"] = "10";
+            settings[$"{bar}:SaturationMin"] = "120";
+            settings[$"{bar}:ValueMin"] = "120";
+        }
+
         var i = 0;
         foreach (var (label, path) in _templatePaths)
         {
@@ -105,6 +126,16 @@ internal sealed class SyntheticScreen : IScreenCapture, IDisposable
         {
             _captures++;
             hidden = [.. Hidden];
+        }
+
+        if (DrawHpBar)
+        {
+            var filled = (int)Math.Round(HpBar.Width * Math.Clamp(world.Hp / (double)ScriptedWorld.MaxHp, 0, 1));
+            Cv2.Rectangle(frame, HpBar, new Scalar(40, 40, 40), -1);
+            if (filled > 0)
+            {
+                Cv2.Rectangle(frame, new Rect(HpBar.X, HpBar.Y, filled, HpBar.Height), new Scalar(0, 0, 230), -1);
+            }
         }
 
         foreach (var monster in world.Monsters.Where(m => m.HpRatio > 0 && !hidden.Contains(m.Id)))

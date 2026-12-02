@@ -51,7 +51,10 @@ public interface IMemoryDataProvider : IGameStateDataProvider;
 /// <summary>
 /// Screen-analysis data provider (supplementary visual analysis).
 /// </summary>
-/// <remarks>Contract only in Phase 4; the OpenCV-based implementation belongs to Phase 5.</remarks>
+/// <remarks>
+/// Implemented by the Detection module's Screen Analysis Data Provider (HP/MP bars as percentages, the death indicator).
+/// It must not depend on the Game State Provider (which collects it).
+/// </remarks>
 public interface IScreenAnalysisDataProvider : IGameStateDataProvider;
 
 /// <summary>

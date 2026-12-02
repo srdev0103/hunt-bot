@@ -239,8 +239,10 @@ public sealed class MonsterDetectorTests : IDisposable
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         Assert.IsType<MonsterDetector>(provider.GetRequiredService<IMonsterDetector>());
-        var module = Assert.Single(provider.GetServices<IApplicationModule>());
-        Assert.Equal(("Detection", 500), (module.Name, module.Order));
+        // The Detection project hosts monster detection and (since C7) the screen analysis, each with its own module.
+        Assert.Equal(
+            [("Screen Analysis", 350), ("Detection", 500)],
+            provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => (m.Name, m.Order)));
         Assert.Equal(DetectionStatus.NotConfigured, provider.GetRequiredService<IMonsterDetector>().Detect().Status);
     }
 

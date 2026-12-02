@@ -75,7 +75,15 @@ internal sealed partial class GameStateManager : IGameStateProvider
         var (player, monsters) = GameStateValidator.Validate(merged.Player, merged.Monsters, merged.Issues);
         var status = GameStateValidator.DetermineStatus(merged.AnyAvailable, merged.Client, player, merged.Issues);
 
-        return new GameStateModel(previous.Sequence, previous.Timestamp, status, merged.Client, player, monsters, merged.Issues, merged.Providers);
+        // A value removed by validation no longer has a source.
+        var sources = new PlayerValueSources(
+            player.Hp is null ? null : merged.Sources.Hp,
+            player.Mp is null ? null : merged.Sources.Mp,
+            player.Position is null ? null : merged.Sources.Position);
+        return new GameStateModel(previous.Sequence, previous.Timestamp, status, merged.Client, player, monsters, merged.Issues, merged.Providers)
+        {
+            ValueSources = sources,
+        };
     }
 
     private GameStateContribution Collect(IGameStateDataProvider provider)

@@ -1,9 +1,11 @@
 using LineageClassicHunter.Abstractions.Application;
 using LineageClassicHunter.Abstractions.Detection;
 using LineageClassicHunter.Abstractions.Monitoring;
+using LineageClassicHunter.Abstractions.GameState;
 using LineageClassicHunter.Abstractions.Geometry;
 using LineageClassicHunter.Detection.Capture;
 using LineageClassicHunter.Detection.Configuration;
+using LineageClassicHunter.Detection.ScreenAnalysis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,7 +17,8 @@ namespace LineageClassicHunter.Detection.DependencyInjection;
 public static class DetectionServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="IMonsterDetector"/> and its polling module. Requires <c>IWindowTracker</c> and
+    /// Registers <see cref="IMonsterDetector"/> and its polling module, and the screen analysis
+    /// (<see cref="IScreenAnalysisDataProvider"/>, also an <see cref="IGameStateDataProvider"/>) with its module. Requires <c>IWindowTracker</c> and
     /// <c>IGameStateProvider</c> registrations.
     /// </summary>
     public static IServiceCollection AddDetection(this IServiceCollection services, IConfiguration configuration)
@@ -39,6 +42,16 @@ public static class DetectionServiceCollectionExtensions
         services.TryAddSingleton<DetectionModule>();
         services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<DetectionModule>());
         services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<DetectionModule>());
+
+        // Screen analysis: supplementary game-state data (HP/MP bars, death indicator) for the Game State Provider.
+        services.AddOptions<ScreenAnalysisSettings>().Bind(configuration.GetSection(ScreenAnalysisSettings.SectionName));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ScreenAnalysisSettings>, ScreenAnalysisSettingsValidator>());
+        services.TryAddSingleton<ScreenAnalysisDataProvider>();
+        services.TryAddSingleton<IScreenAnalysisDataProvider>(sp => sp.GetRequiredService<ScreenAnalysisDataProvider>());
+        services.AddSingleton<IGameStateDataProvider>(sp => sp.GetRequiredService<ScreenAnalysisDataProvider>());
+        services.TryAddSingleton<ScreenAnalysisModule>();
+        services.AddSingleton<IApplicationModule>(sp => sp.GetRequiredService<ScreenAnalysisModule>());
+        services.AddSingleton<IPerformanceSource>(sp => sp.GetRequiredService<ScreenAnalysisModule>());
         return services;
     }
 }

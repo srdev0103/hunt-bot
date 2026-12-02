@@ -78,7 +78,7 @@ whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms
   (seen dead while attacked); next to it, when non-zero: "+3 probable (≈15 estimated) · 2 lost". Probable kills
   (vanished while attacked, not confirmed) are never added to the confirmed count. Coloured dots: green = working,
   amber = needs attention or paused, red = failed or blocked, grey = off/idle.
-- **Game connection:** one dot per stage (process → window → memory → game state) so you can see where a problem is.
+- **Game connection:** one dot per stage (process → window → memory → game state → screen analysis) so you can see where a problem is.
 - **Game instance selector** (inside *Game connection*, only when several game processes are running): pick the
   instance by PID, start time and window title, then **Select**; **Clear** forgets the choice. Locked while a hunt is
   running or paused. The Settings panel's window picker is different: it sets *how* the game is identified
@@ -138,6 +138,25 @@ Crop monster sprites from screenshots into PNG files (e.g. `templates/orc.png`, 
 
 Use the monster's in-game name as the label so tracking can match detections with memory monsters. Calibrate
 `ScreenProjection` (tile size, player screen point) by comparing a detection with that monster's memory position. The same projection aims Automation's clicks, so calibrate it before hunting.
+
+### Screen analysis (optional, supplementary)
+
+The player's HP/MP bars and a death indicator can be read from the screen and fed into the game state, for example when
+memory supplies no HP, or as a cross-check. Measure the bar's rectangle in the game's client area (pixels) and its
+colour in HSV (OpenCV ranges: hue 0–179, saturation/value 0–255; a hue range like 170–10 wraps around red):
+
+```json
+"ScreenAnalysis": {
+  "Bars": [ { "Field": "Player.Hp", "Region": { "X": 20, "Y": 20, "Width": 200, "Height": 12 },
+              "Direction": "LeftToRight", "HueMin": 170, "HueMax": 10, "SaturationMin": 120, "ValueMin": 120 } ],
+  "Indicators": [ { "Name": "Player.Dead", "Template": "templates/dead.png", "Threshold": 0.85 } ]
+}
+```
+
+Bars become percentages (HP 73 of 100). HP and MaxHp are always taken together from one source, and memory wins when
+it supplies a complete pair, so a percentage is never mixed with memory values. The dashboard shows screen HP as
+"HP 73 % (screen)" and the reading in its *Screen analysis* row. Like detection, it only reads while the game window is
+in the foreground.
 
 ### From memory fields to game state
 
@@ -199,6 +218,9 @@ dotnet run --project src/LineageClassicHunter.App
 | `Detection:Enabled` / `PollingIntervalMilliseconds` | `true` / `300`        | Visual detection on/off and interval                   |
 | `Detection:RequireForegroundWindow`              | `true`                   | Capture only while the game is in front                |
 | `Detection:Templates`                            | `[]`                     | `{ Label, Path, Threshold }` per monster sprite        |
+| `ScreenAnalysis:Enabled` / `PollingIntervalMilliseconds` / `RequireForegroundWindow` | `true` / `250` / `true` | Screen analysis on/off, interval, foreground-only |
+| `ScreenAnalysis:Bars`                            | `[]`                     | `{ Field (Player.Hp/Player.Mp), Region, Direction, HueMin/Max, SaturationMin/Max, ValueMin/Max, MinLineCoverage }` |
+| `ScreenAnalysis:Indicators`                      | `[]`                     | `{ Name (Player.Dead), Template, Region, Threshold }`  |
 | `ScreenProjection`                               | Isometric 64×32          | Shared screen↔world mapping for Detection and Automation (`Mode`, `TileWidth`, `TileHeight`, `PlayerScreenX/Y`, `FootRatio`) |
 | `Tracking:GateDistance` / `MaxMissedFrames`      | `2.0` / `3`              | Association distance / visual track lifetime           |
 | `Tracking:VelocitySmoothing`                     | `0.5`                    | Velocity smoothing factor (0–1]                        |

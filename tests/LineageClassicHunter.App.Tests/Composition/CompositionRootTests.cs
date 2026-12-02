@@ -119,7 +119,7 @@ public sealed class CompositionRootTests : IDisposable
 
         var modules = provider.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name);
         // Logging & Monitoring starts first (and stops last) so that it observes the whole run.
-        Assert.Equal(["Logging & Monitoring", "Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine", "Automation"], modules);
+        Assert.Equal(["Logging & Monitoring", "Windows Integration", "Memory Inspection", "Screen Analysis", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine", "Automation"], modules);
         Assert.NotNull(provider.GetRequiredService<Abstractions.Monitoring.IActivityLogger>());
         Assert.NotNull(provider.GetRequiredService<Abstractions.Monitoring.IHuntingStatisticsMonitor>());
         Assert.NotNull(provider.GetRequiredService<Abstractions.Monitoring.IErrorLog>());

@@ -157,6 +157,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Ellipse Grid.Row="0" Style="{StaticResource StatusDot}" Tag="{Binding GameProcessTone}" />
@@ -210,8 +211,14 @@
                 <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding GameStateText}"
                            ToolTip="{Binding GameStateIssuesText}" AutomationProperties.Name="Game state" />
 
-                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource LabelText}" Text="Monsters" />
-                <TextBlock Grid.Row="5" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
+                <Ellipse Grid.Row="5" Style="{StaticResource StatusDot}" Tag="{Binding ScreenAnalysisTone}" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource LabelText}" Text="Screen analysis" />
+                <TextBlock Grid.Row="5" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding ScreenAnalysisText}"
+                           ToolTip="Supplementary: HP/MP bars and the death indicator read from the screen (ScreenAnalysis settings)"
+                           AutomationProperties.Name="Screen analysis" />
+
+                <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource LabelText}" Text="Monsters" />
+                <TextBlock Grid.Row="6" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding MonstersText}"
                            ToolTip="{Binding DetectionText}" AutomationProperties.Name="Monsters" />
             </Grid>
         </Expander>

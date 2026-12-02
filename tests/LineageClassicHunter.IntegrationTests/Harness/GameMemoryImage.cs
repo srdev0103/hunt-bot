@@ -36,15 +36,17 @@ internal sealed unsafe class GameMemoryImage : IDisposable
 
     private readonly ScriptedWorld _world;
     private readonly bool _includeMonsters;
+    private readonly bool _includeHp;
     private readonly Lock _sync = new();
     private readonly Dictionary<long, int> _slotOf = [];
     private byte* _base;
     private bool _playerPointerBroken;
 
-    public GameMemoryImage(ScriptedWorld world, bool includeMonsters)
+    public GameMemoryImage(ScriptedWorld world, bool includeMonsters, bool includeHp = true)
     {
         _world = world;
         _includeMonsters = includeMonsters;
+        _includeHp = includeHp;
         _base = (byte*)NativeMemory.AllocZeroed(Size);
         Write<long>(0x000, (long)(_base + PlayerOffset));
         Write<long>(0x008, (long)(_base + TableOffset));
@@ -80,10 +82,13 @@ internal sealed unsafe class GameMemoryImage : IDisposable
             ["MemoryInspection:PollingIntervalMilliseconds"] = "50",
         };
 
-        var fields = new (string Name, int Offset, string Type, double? Min, double? Max)[]
+        var hpFields = new (string Name, int Offset, string Type, double? Min, double? Max)[]
         {
             ("Player.Hp", 0x0, "Int32", 0, 100_000),
             ("Player.MaxHp", 0x4, "Int32", 1, 100_000),
+        };
+        var otherFields = new (string Name, int Offset, string Type, double? Min, double? Max)[]
+        {
             ("Player.Mp", 0x8, "Int32", 0, 100_000),
             ("Player.MaxMp", 0xC, "Int32", 0, 100_000),
             ("Player.Level", 0x10, "Int32", 1, 200),
@@ -91,6 +96,7 @@ internal sealed unsafe class GameMemoryImage : IDisposable
             ("Player.X", 0x18, "Double", 0, 1_000_000),
             ("Player.Y", 0x20, "Double", 0, 1_000_000),
         };
+        (string Name, int Offset, string Type, double? Min, double? Max)[] fields = _includeHp ? [.. hpFields, .. otherFields] : otherFields;
         for (var i = 0; i < fields.Length; i++)
         {
             var (name, offset, type, min, max) = fields[i];

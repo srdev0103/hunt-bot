@@ -76,7 +76,10 @@ public static class GameStatusFormatter
         var parts = new List<string> { state.Status.ToString() };
         if (state.Player.Hp is { } hp)
         {
-            parts.Add(state.Player.MaxHp is { } maxHp ? $"HP {hp}/{maxHp}" : $"HP {hp}");
+            // Screen analysis supplies percentages (a maximum of 100): show them as such, with their source.
+            parts.Add(state.ValueSources.Hp == GameDataSourceKind.ScreenAnalysis
+                ? $"HP {hp} % (screen)"
+                : state.Player.MaxHp is { } maxHp ? $"HP {hp}/{maxHp}" : $"HP {hp}");
         }
 
         if (state.Monsters.Count > 0)
@@ -90,6 +93,17 @@ public static class GameStatusFormatter
         }
 
         return string.Join(Separator, parts);
+    }
+
+    /// <summary>The screen-analysis provider's status as listed in the game state (its reading, or why it has none).</summary>
+    public static string FormatScreenAnalysis(GameState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        var provider = state.Providers.FirstOrDefault(p => p.Kind == GameDataSourceKind.ScreenAnalysis);
+        return provider is null
+            ? (state.Sequence == 0 ? CheckingText : "Not available")
+            : provider.Detail ?? (provider.IsAvailable ? "Reading" : "Unavailable");
     }
 
     public static string FormatTracking(TrackingSnapshot tracking)

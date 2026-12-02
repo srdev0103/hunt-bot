@@ -52,6 +52,7 @@ public static class CompositionRoot
         sp => sp.GetRequiredService<IOptions<MemoryInspectionSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<GameStateSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<DetectionSettings>>().Value,
+        sp => sp.GetRequiredService<IOptions<ScreenAnalysisSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<TrackingSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<DecisionSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<HuntingSettings>>().Value,

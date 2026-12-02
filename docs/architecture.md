@@ -118,10 +118,14 @@ At the default 1 s interval, the cost is one process enumeration plus a few wind
 ```
 IProcessMonitor + IWindowTracker ─► ProcessDataProvider  (priority 100) ─┐
 IMemoryInspector ─────────────────► MemoryDataProvider   (priority 200) ─┤
-(Phase 5) OpenCV ─────────────────► IScreenAnalysisDataProvider (lower) ─┼─► GameStateManager ─► GameState ─► Changed
+ScreenAnalysisDataProvider (C7) ──► IScreenAnalysisDataProvider (50) ───┼─► GameStateManager ─► GameState ─► Changed
 SimulatedGameDataProvider (only when DataSource = Simulation) ───────────┘    collect → merge → validate → status
 ```
 
+- **Pairs** (D62): HP/MaxHp and MP/MaxMp are taken together from the highest-priority provider with a complete,
+  plausible pair (max > 0, value ≥ 0); a provider skipped for an incomplete pair is reported as a warning.
+  `GameState.ValueSources` records which kind of provider supplied HP, MP and position (cleared when validation
+  removes the value), so the UI can show screen percentages as such.
 - **Merge**: for each value, the *available* provider with the highest priority that supplies it wins; lower-priority
   providers fill gaps. Memory outranks screen analysis (the spec makes OpenCV supplementary).
 - **Memory mapping by convention**: memory fields named `Player.Hp`, `Player.MaxHp`, `Player.Mp`, `Player.MaxMp`,
@@ -158,7 +162,12 @@ IGameStateProvider.Monsters (memory: stable IDs) ──► MonsterTracker ◄─
 **Why visual detections join at Tracking, not in the Game State Provider:** projection needs the player position
 from the game state. Feeding detections back into the game state as an `IScreenAnalysisDataProvider` would create a
 dependency cycle. The spec's data flow (Detection → Tracking ← Game State) is followed instead;
-`IScreenAnalysisDataProvider` remains available for non-circular screen data (e.g. reading the HP bar).
+Non-circular screen data does go through `IScreenAnalysisDataProvider`: the **Screen Analysis Data Provider** (C7, in
+the Detection project, the only one allowed to use OpenCV) reads the HP/MP bars (HSV mask; per column/row coverage; the
+fill is the last filled line) and the `Player.Dead` indicator (template matching) from the captured client area. It
+depends only on the window tracker and the capture, never on the game state, so there is no cycle. Its own worker
+(`ScreenAnalysisModule`, order 350) refreshes it; `Collect` returns the latest reading as percentages (`Hp` 0–100,
+`MaxHp` 100). Priority 50: memory wins whenever it supplies a complete pair.
 
 ## Decision Engine (Module 7)
 
@@ -526,3 +535,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D59 | Correction C5 (approved, decisions D/E/N): Module 10 part 1. New module project `LineageClassicHunter.Monitoring` (order 100; Abstractions + Hosting only) with the finalized `IActivityLogger` (`ActivityRecord`, `ActivityKind`) and `IHuntingStatisticsMonitor`; the Error Logger `IErrorLog` is a Serilog sink in Infrastructure.Logging (`ApplicationLogging:ErrorLogCapacity`); module transition lines moved to Debug | The audit found Module 10 incomplete (`IActivityLogger` was an empty placeholder). Records are produced by observing the modules (spec 5.1), so no module depends on Module 10. Statistics reuse the Hunting Engine's counts so nothing is counted twice |
 | D60 | Correction C6 (approved, decisions F/G): Module 10 part 2. `IPerformanceSource` implemented by every module's lifecycle class (pull model) with `PollingWorker.Metrics` / `OperationRecorder` in Hosting; `IPerformanceMonitor`, `IRuntimeStatusMonitor` and `IDiagnosticsProvider` in Monitoring; the health classification moved from the App's `StatusTones` into `HealthRules` (Abstractions) so the dashboard and the runtime status share one definition; a modeless Diagnostics window | Completes Module 10 (performance monitoring, runtime status, diagnostic information). `HealthRules` live in Abstractions rather than inside the Monitoring module because both the UI and Module 10 need them and modules expose no public implementation types |
 | D61 | View models ignore out-of-order snapshots by `Sequence` (dashboard and game-instance selector) | Found by C6's repeated full-suite runs: a hunting tick committed just before Stop could deliver its "Searching" event after Stop's "Stopped", leaving the selection locked and the dashboard showing a running hunt. Publishing under the services' locks would risk deadlocks with subscribers, so consumers discard stale snapshots instead |
+| D62 | Correction C7 (approved, decisions H/I/P): Screen Analysis Data Provider in the Detection project (bars as percentages on a 0–100 scale, `Player.Dead` indicator, own worker, priority 50); the merge takes HP/MaxHp and MP/MaxMp as complete, plausible pairs from one provider; additive `GameState.ValueSources` | Spec 2.1.D / 5.1: OpenCV supplies visual information to the Game State Provider. A per-value merge could combine memory HP with a screen maximum of 100; pairs make every ratio come from one source. No `PlayerState` change was needed |

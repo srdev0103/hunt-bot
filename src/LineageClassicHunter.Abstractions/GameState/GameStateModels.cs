@@ -112,6 +112,16 @@ public sealed record StateValidationIssue(ValidationSeverity Severity, string Su
 /// <summary>Availability of one data provider in the latest refresh.</summary>
 public sealed record ProviderStatus(string Name, GameDataSourceKind Kind, bool IsAvailable, string? Detail);
 
+/// <summary>Which kind of provider supplied each player value in the merged state (null = not supplied).</summary>
+/// <remarks>
+/// HP and MP are always taken as a pair (value and maximum) from one provider, so one source describes both. A screen
+/// source supplies percentages (maximum 100), which the dashboard shows as such.
+/// </remarks>
+public sealed record PlayerValueSources(GameDataSourceKind? Hp, GameDataSourceKind? Mp, GameDataSourceKind? Position)
+{
+    public static PlayerValueSources None { get; } = new(null, null, null);
+}
+
 /// <summary>
 /// The centralized, validated game state. Immutable; a new instance is published whenever content changes.
 /// </summary>
@@ -136,6 +146,9 @@ public sealed record GameState(
     public static GameState Initial { get; } =
         new(0, DateTimeOffset.MinValue, GameStateStatus.Unavailable, ClientState.NotRunning, PlayerState.Empty, [], [], []);
 
+    /// <summary>Which kind of provider supplied HP, MP and position (additive; <see cref="PlayerValueSources.None"/> by default).</summary>
+    public PlayerValueSources ValueSources { get; init; } = PlayerValueSources.None;
+
     public bool HasErrors => Issues.Any(i => i.Severity == ValidationSeverity.Error);
 
     /// <summary>True when everything except <see cref="Sequence"/> and <see cref="Timestamp"/> is equal.</summary>
@@ -147,7 +160,8 @@ public sealed record GameState(
             && Player == other.Player
             && Monsters.SequenceEqual(other.Monsters)
             && Issues.SequenceEqual(other.Issues)
-            && Providers.SequenceEqual(other.Providers);
+            && Providers.SequenceEqual(other.Providers)
+            && ValueSources == other.ValueSources;
     }
 
     public bool Equals(GameState? other) =>

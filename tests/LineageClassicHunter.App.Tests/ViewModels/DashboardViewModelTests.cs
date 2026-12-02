@@ -191,6 +191,36 @@ public sealed class DashboardViewModelTests
     }
 
     [Fact]
+    public void ScreenAnalysis_IsShownWithItsReading_AndScreenHpAsAPercentage()
+    {
+        using var vm = Create();
+        Assert.Equal(GameStatusFormatter.CheckingText, vm.ScreenAnalysisText);
+
+        _gameState.Publish(GameState.Initial with
+        {
+            Status = GameStateStatus.Ready,
+            Player = new PlayerState { Hp = 73, MaxHp = 100 },
+            Providers = [new ProviderStatus("Screen analysis", GameDataSourceKind.ScreenAnalysis, true, "HP 73 %, MP 40 %")],
+            ValueSources = new PlayerValueSources(GameDataSourceKind.ScreenAnalysis, GameDataSourceKind.ScreenAnalysis, null),
+        });
+
+        Assert.Equal("Ready · HP 73 % (screen)", vm.GameStateText);
+        Assert.Equal("HP 73 %, MP 40 %", vm.ScreenAnalysisText);
+        Assert.Equal(StatusTone.Good, vm.ScreenAnalysisTone);
+
+        _gameState.Publish(_gameState.Current with
+        {
+            Player = new PlayerState { Hp = 800, MaxHp = 1000 },
+            Providers = [new ProviderStatus("Screen analysis", GameDataSourceKind.ScreenAnalysis, false, "No bars or indicators configured (ScreenAnalysis:Bars / Indicators).")],
+            ValueSources = new PlayerValueSources(GameDataSourceKind.Memory, null, null),
+        });
+
+        Assert.Equal("Ready · HP 800/1000", vm.GameStateText);
+        Assert.StartsWith("No bars or indicators configured", vm.ScreenAnalysisText, StringComparison.Ordinal);
+        Assert.Equal(StatusTone.Inactive, vm.ScreenAnalysisTone);
+    }
+
+    [Fact]
     public void DiagnosticsButton_OpensTheDiagnosticsWindow()
     {
         using var vm = Create();

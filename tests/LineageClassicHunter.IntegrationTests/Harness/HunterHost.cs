@@ -35,6 +35,12 @@ internal enum WorldExposure
 
     /// <summary>Player and monsters through the real memory path.</summary>
     Memory = MemoryPlayer | MemoryMonsters,
+
+    /// <summary>With <see cref="Screen"/>: also draw the player's HP bar, read by the real screen analysis.</summary>
+    ScreenHpBar = 16,
+
+    /// <summary>With a memory exposure: leave HP out of memory, so the screen is the only HP source.</summary>
+    MemoryWithoutHp = 32,
 }
 
 /// <summary>
@@ -140,10 +146,10 @@ internal sealed class HunterHost : IAsyncDisposable
 
         var world = new ScriptedWorld();
         var memory = useGame && (exposure & WorldExposure.Memory) != 0
-            ? new GameMemoryImage(world, includeMonsters: exposure.HasFlag(WorldExposure.MemoryMonsters))
+            ? new GameMemoryImage(world, includeMonsters: exposure.HasFlag(WorldExposure.MemoryMonsters), includeHp: !exposure.HasFlag(WorldExposure.MemoryWithoutHp))
             : null;
         var screen = useGame && exposure.HasFlag(WorldExposure.Screen)
-            ? new SyntheticScreen(world, Path.Combine(folder, "templates"), screenLabels ?? ["Orc"])
+            ? new SyntheticScreen(world, Path.Combine(folder, "templates"), screenLabels ?? ["Orc"]) { DrawHpBar = exposure.HasFlag(WorldExposure.ScreenHpBar) }
             : null;
 
         var values = new Dictionary<string, string?>(useGame ? FastSettings : new Dictionary<string, string?>(), StringComparer.OrdinalIgnoreCase);

@@ -282,6 +282,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _gameState, value))
             {
                 OnPropertyChanged(nameof(GameStateText));
+                OnPropertyChanged(nameof(ScreenAnalysisText));
+                OnPropertyChanged(nameof(ScreenAnalysisTone));
                 OnPropertyChanged(nameof(GameStateIssuesText));
                 OnPropertyChanged(nameof(GameStateTone));
             }
@@ -289,6 +291,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     }
 
     public string GameStateText => GameStatusFormatter.FormatGameState(GameState);
+
+    /// <summary>Supplementary screen analysis (HP/MP bars, death indicator): its reading, or why there is none.</summary>
+    public string ScreenAnalysisText => GameStatusFormatter.FormatScreenAnalysis(GameState);
+
+    public StatusTone ScreenAnalysisTone => GameState.Providers.FirstOrDefault(p => p.Kind == GameDataSourceKind.ScreenAnalysis) is { IsAvailable: true }
+        ? StatusTone.Good
+        : StatusTone.Inactive;
 
     public StatusTone GameStateTone => StatusTones.Of(GameState);
 
