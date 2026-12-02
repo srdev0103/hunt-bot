@@ -25,7 +25,7 @@ public sealed class LifecycleTests
             Assert.Equal(ApplicationState.Running, host.Application.State);
 
             var modules = host.Services.GetServices<IApplicationModule>().OrderBy(m => m.Order).Select(m => m.Name).ToList();
-            Assert.Equal(["Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine", "Automation"], modules);
+            Assert.Equal(["Logging & Monitoring", "Windows Integration", "Memory Inspection", "Game State", "Detection", "Monster Tracking", "Decision Engine", "Hunting Engine", "Automation"], modules);
             await HunterHost.WaitUntil(
                 () => host.Services.GetRequiredService<IProcessMonitor>().Current.Status == GameProcessStatus.NotConfigured,
                 "Windows Integration reports that no game is configured");

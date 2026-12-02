@@ -19,6 +19,7 @@ src/
   LineageClassicHunter.Decision                Module 7: rule-based target selection and action determination (Phase 6)
   LineageClassicHunter.Hunting                 Module 8: hunting state machine, lifecycle, coordination, error recovery (Phase 7)
   LineageClassicHunter.Automation              Module 9: SendInput keyboard/mouse, command execution, session controls (Phase 8)
+  LineageClassicHunter.Monitoring              Module 10: activity logger, hunting statistics (observes the modules; C5)
   LineageClassicHunter.Infrastructure.Hosting  Shared module utilities: PollingWorker (references no solution project)
 tools/
   LineageClassicHunter.MemoryLab               memlab.exe: interactive memory-analysis console (uses Module 3's public API)
@@ -35,6 +36,7 @@ tests/
   LineageClassicHunter.Infrastructure.Hosting.Tests  PollingWorker lifecycle, error isolation, idempotent stop
   LineageClassicHunter.Hunting.Tests           All 64 state pairs, lifecycle commands, coordination, kills, error recovery
   LineageClassicHunter.Automation.Tests        Click geometry, raw SendInput events, cancellation/release, safety guards
+  LineageClassicHunter.Monitoring.Tests        Activity records from module events, statistics derivation, logging, registration
   LineageClassicHunter.App.Tests               View models, settings storage/validation, themes, composition, XAML smoke tests
   LineageClassicHunter.IntegrationTests        Full system: real container + scripted world; pipeline, errors, lifecycle, resources, performance
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
@@ -72,11 +74,12 @@ tests/
 | 7 | Decision Engine | `Decision` | **Implemented** (`ITargetSelector`, `IDecisionEngine`, advisory `IDecisionAdvisor`) |
 | 8 | Hunting Engine | `Hunting` | **Implemented** (`IHuntingEngine`, the 8 spec states, `HuntingCommand` output for Phase 8) |
 | 9 | Automation Engine | `Automation` | **Implemented** (`IInputController`, `IAutomationEngine`, `IHuntingSessionController`) |
-| 10 | Logging & Monitoring | `Monitoring` | **Foundation implemented**: Serilog, `IActivityFeed`. Provisional: `IActivityLogger` |
+| 10 | Logging & Monitoring | `Monitoring` | **Part 1 implemented (C5)**: Serilog, `IActivityFeed`, `IErrorLog`, `IActivityLogger`, `IHuntingStatisticsMonitor`. Part 2 (performance, runtime status, diagnostics) is correction C6 |
 | 11 | UI Dashboard | (App project) | **Implemented** (dashboard, status indicators, controls, activity log, Settings panel, dark/light theme) |
 
-"Provisional" means the interface name, namespace and responsibility are reserved, but its members are
-intentionally not defined yet. Each is finalized in its own phase and reported as a contract change.
+In Phase 1 the module interfaces were *provisional* (name, namespace and responsibility reserved, no members) and each
+was finalized in its own phase as a reported contract change. None is provisional any more: the last one,
+`IActivityLogger`, was finalized by correction C5 (D59).
 
 ## Adding a module (Phases 2+)
 
@@ -373,6 +376,31 @@ The scripted world converts each click back to a world position with the applica
 click on a monster's feet hits it, any other click moves the player. A hunt therefore only succeeds if the whole chain,
 including click geometry, is correct.
 
+## Logging & Monitoring (Module 10)
+
+```
+IHuntingEngine ─┐ (Changed: transitions, statistics)
+IAutomationEngine ─┤ (Changed: inputs, Faulted)        HuntingActivityObserver ──► IActivityLogger (ActivityLogger)
+IGameStateProvider ┘ (Changed: Unavailable ↔ available)                                   │  ├─► ILogger "LineageClassicHunter.Activity"
+                                                                                            │  │      └─► Serilog: file, activity feed (source "Activity"), ErrorCollectingSink
+                                                                                            │  └─► Recorded event
+IHuntingEngine (Changed) ───────────────────────────────► HuntingStatisticsMonitor ◄────────┘
+Every ILogger warning/error (any module) ──► ErrorCollectingSink (IErrorLog, Infrastructure.Logging)
+```
+
+- **Observation only** (spec 5.1): Module 10 subscribes to the modules' public events; no module references it. A
+  failure while recording is caught and logged; it never reaches the module that raised the event.
+- **Activity records** are derived from snapshots: lifecycle transitions; the Hunting Engine's counter changes
+  (confirmed kill, probable kill, lost, engaged/switched, never re-detected); a target dropped while alive without an
+  outcome = *abandoned* (with the engine's reason); an input sent while executing UseHealing/Rest; the automation status
+  turning Faulted; the game state entering/leaving Unavailable.
+- **One line per event** (D59, decision N): the Hunting Engine's transition/outcome lines and the Automation Engine's
+  "input blocked" line are Debug; the activity records are the user-facing Information/Warning lines.
+- **Statistics** use the Hunting Engine's counts and active time unchanged; time to kill, paused time, abandoned
+  targets, healing/rest presses and recoveries come from activity records, errors per cause from the engine's transitions.
+- **Lifecycle**: order 100, the lowest, so Module 10 starts first and shuts down last (it records the hunt being
+  stopped during shutdown).
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -468,3 +496,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D56 | Correction C2 (approved): `HuntingStatistics.Kills` renamed to `ConfirmedKills`; added `ProbableKills`, `TargetsLost` (trailing, defaults 0) and computed `EstimatedKills`; `Hunting:VanishedKillMaxHpRatio` (0.5) | Found by the audit: every vanished target counted as a kill, including a transiently unavailable game state and monsters leaving the object list. The three counts are exclusive, and probable kills are never counted as confirmed |
 | D57 | Correction C3 (approved): runtime game-instance selection on the dashboard via a separate `ProcessSelectionViewModel` that calls the existing `IProcessMonitor.SelectProcess` / `ClearSelection` (no contract change); `WindowsIntegration` grants `InternalsVisibleTo` to `IntegrationTests` (for `INativeProcessApi`) | Found by the audit: `SelectProcess` had no caller, so with several game instances `SelectionRequired` was a dead end. A separate view model keeps the dashboard focused; selection is locked during a hunt. While testing C3, a C2 race was found and fixed: a target still tracked when the game state became unavailable was dropped unclassified; it is now counted as lost |
 | D58 | Correction C4 (approved): system tests through the real boundaries via `WorldExposure` (`GameMemoryImage` in the test's own process; `SyntheticScreen` replacing `IScreenCapture`); `Detection` grants `InternalsVisibleTo` to `IntegrationTests` | The audit found the Process → Memory → Game State and Detection → Tracking boundaries were never tested together. Repeated full runs then exposed a Phase 8 race, fixed here: an input completing just as Halt/Stop arrived re-marked the automation status `Executing` (with no command); the input is still counted, but the Halt status now stands |
+| D59 | Correction C5 (approved, decisions D/E/N): Module 10 part 1. New module project `LineageClassicHunter.Monitoring` (order 100; Abstractions + Hosting only) with the finalized `IActivityLogger` (`ActivityRecord`, `ActivityKind`) and `IHuntingStatisticsMonitor`; the Error Logger `IErrorLog` is a Serilog sink in Infrastructure.Logging (`ApplicationLogging:ErrorLogCapacity`); module transition lines moved to Debug | The audit found Module 10 incomplete (`IActivityLogger` was an empty placeholder). Records are produced by observing the modules (spec 5.1), so no module depends on Module 10. Statistics reuse the Hunting Engine's counts so nothing is counted twice |

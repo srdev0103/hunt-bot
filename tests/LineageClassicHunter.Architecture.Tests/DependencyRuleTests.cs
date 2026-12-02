@@ -34,13 +34,14 @@ public sealed class DependencyRuleTests
     private static readonly Assembly Hosting = typeof(LineageClassicHunter.Infrastructure.Hosting.PollingWorker).Assembly;
     private static readonly Assembly Hunting = typeof(HuntingServiceCollectionExtensions).Assembly;
     private static readonly Assembly Automation = typeof(LineageClassicHunter.Automation.DependencyInjection.AutomationServiceCollectionExtensions).Assembly;
+    private static readonly Assembly Monitoring = typeof(LineageClassicHunter.Monitoring.DependencyInjection.MonitoringServiceCollectionExtensions).Assembly;
     private static readonly Assembly App = typeof(global::LineageClassicHunter.App.App).Assembly;
 
     /// <summary>All non-UI solution assemblies.</summary>
-    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, Hosting, WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision, Hunting, Automation];
+    private static readonly Assembly[] Libraries = [Abstractions, Core, Logging, Hosting, WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision, Hunting, Automation, Monitoring];
 
     /// <summary>Functional module assemblies: each may depend on Abstractions (and Hosting) only.</summary>
-    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision, Hunting, Automation];
+    private static readonly Assembly[] Modules = [WindowsIntegration, MemoryInspection, GameStateProvider, Detection, Tracking, Decision, Hunting, Automation, Monitoring];
 
     [Fact]
     public void OnlyTheDetectionModuleReferencesOpenCv()

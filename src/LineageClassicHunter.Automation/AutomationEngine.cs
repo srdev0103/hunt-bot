@@ -484,7 +484,8 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
     [LoggerMessage(Level = LogLevel.Debug, Message = "Input: {Description}")]
     private partial void LogInput(string description);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Input blocked: {Message}")]
+    // Debug: the user-facing warning is Module 10's InputBlocked activity record (decision N).
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Input blocked: {Message}")]
     private partial void LogInputBlocked(string message);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An automation subscriber threw an exception")]

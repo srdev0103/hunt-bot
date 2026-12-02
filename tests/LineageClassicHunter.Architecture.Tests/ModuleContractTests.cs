@@ -66,6 +66,7 @@ public sealed class ModuleContractTests
         "ITargetSelector", // Phase 6
         "IHuntingEngine", // Phase 7
         "IInputController", // Phase 8
+        "IActivityLogger", // Correction C5 (Module 10)
     ];
 
     /// <summary>
@@ -92,6 +93,7 @@ public sealed class ModuleContractTests
                 typeof(DecisionServiceCollectionExtensions).Assembly,
                 typeof(HuntingServiceCollectionExtensions).Assembly,
                 typeof(LineageClassicHunter.Automation.DependencyInjection.AutomationServiceCollectionExtensions).Assembly,
+                typeof(LineageClassicHunter.Monitoring.DependencyInjection.MonitoringServiceCollectionExtensions).Assembly,
                 typeof(global::LineageClassicHunter.App.App).Assembly,
             }
             .SelectMany(a => a.GetTypes())

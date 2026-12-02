@@ -1,8 +1,6 @@
-using System.Globalization;
 using LineageClassicHunter.Abstractions.Monitoring;
 using Serilog.Core;
 using Serilog.Events;
-using Serilog.Formatting.Display;
 
 namespace LineageClassicHunter.Infrastructure.Logging;
 
@@ -12,10 +10,6 @@ namespace LineageClassicHunter.Infrastructure.Logging;
 /// </summary>
 public sealed class InMemoryActivitySink : ILogEventSink, IActivityFeed
 {
-    private const string DefaultSource = "Application";
-
-    private static readonly MessageTemplateTextFormatter MessageFormatter = new("{Message:lj}", CultureInfo.InvariantCulture);
-
     private readonly Queue<ActivityEntry> _entries;
     private readonly Lock _lock = new();
 
@@ -42,7 +36,7 @@ public sealed class InMemoryActivitySink : ILogEventSink, IActivityFeed
     {
         ArgumentNullException.ThrowIfNull(logEvent);
 
-        var entry = new ActivityEntry(logEvent.Timestamp, MapLevel(logEvent.Level), GetSource(logEvent), RenderMessage(logEvent));
+        var entry = new ActivityEntry(logEvent.Timestamp, MapLevel(logEvent.Level), LogEventFormatting.Source(logEvent), RenderMessage(logEvent));
 
         lock (_lock)
         {
@@ -57,35 +51,11 @@ public sealed class InMemoryActivitySink : ILogEventSink, IActivityFeed
         EntryAdded?.Invoke(this, entry);
     }
 
-    internal static ActivityLevel MapLevel(LogEventLevel level) => level switch
-    {
-        LogEventLevel.Verbose => ActivityLevel.Verbose,
-        LogEventLevel.Debug => ActivityLevel.Debug,
-        LogEventLevel.Information => ActivityLevel.Information,
-        LogEventLevel.Warning => ActivityLevel.Warning,
-        LogEventLevel.Error => ActivityLevel.Error,
-        LogEventLevel.Fatal => ActivityLevel.Fatal,
-        _ => ActivityLevel.Information,
-    };
-
-    private static string GetSource(LogEvent logEvent)
-    {
-        if (logEvent.Properties.TryGetValue(Constants.SourceContextPropertyName, out var value)
-            && value is ScalarValue { Value: string context }
-            && !string.IsNullOrWhiteSpace(context))
-        {
-            var lastDot = context.LastIndexOf('.');
-            return lastDot >= 0 && lastDot < context.Length - 1 ? context[(lastDot + 1)..] : context;
-        }
-
-        return DefaultSource;
-    }
+    internal static ActivityLevel MapLevel(LogEventLevel level) => LogEventFormatting.MapLevel(level);
 
     private static string RenderMessage(LogEvent logEvent)
     {
-        using var writer = new StringWriter(CultureInfo.InvariantCulture);
-        MessageFormatter.Format(logEvent, writer);
-        var message = writer.ToString();
+        var message = LogEventFormatting.Message(logEvent);
         return logEvent.Exception is null ? message : $"{message} ({logEvent.Exception.GetType().Name}: {logEvent.Exception.Message})";
     }
 }

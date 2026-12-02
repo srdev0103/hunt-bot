@@ -534,13 +534,14 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
         return HuntingCommandResult.Rejected(message);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Hunting {From} -> {To}: {Reason}")]
+    // Debug: the user-facing lines for these are Module 10's activity records (decision N).
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Hunting {From} -> {To}: {Reason}")]
     private partial void LogTransition(string from, string to, string reason);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Hunting {From} -> Error: {Reason}")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Hunting {From} -> Error: {Reason}")]
     private partial void LogErrorEntered(string from, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Target {Name} #{TrackId}: {Outcome}")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Target {Name} #{TrackId}: {Outcome}")]
     private partial void LogEngagementEnded(string name, long trackId, string outcome);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Hunting command {Kind} {Action} (target {Target})")]

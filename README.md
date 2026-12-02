@@ -22,6 +22,24 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 8: automation (SendInput mouse/keyboard), Start/Pause/Resume/Stop          | Done                                                 |
 | Phase 9: dashboard layout, status indicators, activity log, Settings panel, dark/light theme, window selection | Done |
 | Phase 10: full-system integration, error handling, resources, performance, lifecycle | Done (`tests/LineageClassicHunter.IntegrationTests`) |
+| Module 10, part 1 (correction C5): Activity Logger, Error Logger, Hunting Statistics | Done (`src/LineageClassicHunter.Monitoring`, `IErrorLog` in Infrastructure.Logging) |
+| Module 10, part 2 (correction C6): Performance Monitoring, Runtime Status Monitoring, Diagnostic Information | Not yet implemented |
+
+### Logging & Monitoring (Module 10)
+
+Module 10 observes the other modules through their public events; the modules do not call it.
+
+- **Activity Logger** (`IActivityLogger`): typed hunting activity (session started/paused/resumed/stopped, target
+  engaged/switched/abandoned/lost, confirmed and probable kills, healing and rest key presses, hunting errors and
+  automatic recoveries, blocked input, game data connected/disconnected). Each record is also a log line (source
+  *Activity*), so it appears in the log file and the dashboard's activity log. The modules' own transition lines are
+  Debug, so each event is shown once.
+- **Error Logger** (`IErrorLog`): every warning and error from any component, counted per level and source, with the
+  most recent entries (exception type and message kept separately).
+- **Hunting Statistics** (`IHuntingStatisticsMonitor`): per session, the Hunting Engine's own counts (confirmed,
+  probable, lost, engaged) and active time, plus derived values: kills per hour (confirmed and estimated), average time
+  to kill, paused time, abandoned targets, healing and rest presses, errors per cause, automatic recoveries, and a
+  history of ended sessions.
 
 ### Integration tests
 
@@ -202,6 +220,9 @@ dotnet run --project src/LineageClassicHunter.App
 | `ApplicationLogging:MinimumLevel`                | `Information`            | File/debug log level                                     |
 | `ApplicationLogging:ActivityFeedMinimumLevel`    | `Information`            | Dashboard activity log level                             |
 | `ApplicationLogging:ActivityFeedCapacity`        | `200`                    | Dashboard entries kept                                   |
+| `ApplicationLogging:ErrorLogCapacity`            | `100`                    | Recent warnings/errors kept by the error log (counts are unbounded) |
+| `Monitoring:ActivityCapacity`                    | `500`                    | Activity records kept in memory (all are also logged)    |
+| `Monitoring:SessionHistoryCapacity`              | `20`                     | Ended hunting sessions kept in the statistics history    |
 | `ApplicationLogging:LogDirectory`                | empty                      | Empty means `%LOCALAPPDATA%\LineageClassicHunter\logs` |
 | `ApplicationLogging:RetainedFileCountLimit`      | `14`                     | Daily log files kept                                     |
 | `ApplicationLogging:FileSizeLimitBytes`          | `10485760`               | Roll size per file                                       |

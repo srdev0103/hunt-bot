@@ -11,7 +11,7 @@ public static class LoggingServiceCollectionExtensions
 {
     /// <summary>
     /// Configures Serilog as the only <see cref="ILoggerProvider"/> and registers the
-    /// in-memory <see cref="IActivityFeed"/>. The Serilog logger is disposed (and flushed)
+    /// in-memory <see cref="IActivityFeed"/> and the <see cref="IErrorLog"/>. The Serilog logger is disposed (and flushed)
     /// when the service provider is disposed.
     /// </summary>
     /// <param name="services">Service collection.</param>
@@ -28,11 +28,14 @@ public static class LoggingServiceCollectionExtensions
         var settings = LoggingSettings.Load(configuration);
         var logDirectory = logDirectoryOverride ?? settings.ResolveLogDirectory();
         var activitySink = new InMemoryActivitySink(settings.ActivityFeedCapacity);
-        var serilogLogger = SerilogLoggerFactory.Create(settings, logDirectory, activitySink);
+        var errorSink = new ErrorCollectingSink(settings.ErrorLogCapacity);
+        var serilogLogger = SerilogLoggerFactory.Create(settings, logDirectory, activitySink, errorSink);
 
         services.AddSingleton(settings);
         services.AddSingleton(activitySink);
         services.AddSingleton<IActivityFeed>(activitySink);
+        services.AddSingleton(errorSink);
+        services.AddSingleton<IErrorLog>(errorSink); // Module 10 Error Logger: every warning and error, from any module.
         services.AddLogging(builder =>
         {
             builder.ClearProviders();

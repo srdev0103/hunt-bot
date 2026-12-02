@@ -20,6 +20,8 @@ using LineageClassicHunter.Hunting.DependencyInjection;
 using LineageClassicHunter.Infrastructure.Logging;
 using LineageClassicHunter.MemoryInspection.Configuration;
 using LineageClassicHunter.MemoryInspection.DependencyInjection;
+using LineageClassicHunter.Monitoring.Configuration;
+using LineageClassicHunter.Monitoring.DependencyInjection;
 using LineageClassicHunter.Tracking.Configuration;
 using LineageClassicHunter.Tracking.DependencyInjection;
 using LineageClassicHunter.WindowsIntegration.Configuration;
@@ -54,6 +56,7 @@ public static class CompositionRoot
         sp => sp.GetRequiredService<IOptions<HuntingSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<AutomationSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<ScreenProjection>>().Value,
+        sp => sp.GetRequiredService<IOptions<MonitoringSettings>>().Value,
         sp => sp.GetRequiredService<IOptions<UiSettings>>().Value,
     ];
 
@@ -95,8 +98,6 @@ public static class CompositionRoot
         services.AddApplicationLogging(configuration, logDirectoryOverride);
 
         AddModules(services, configuration);
-
-        // 10. Logging & Monitoring: foundation registered above (AddApplicationLogging).
 
         // 11. UI
         services.AddSingleton(settingsFiles ?? SettingsFileLocations.ForApplication());
@@ -163,7 +164,7 @@ public static class CompositionRoot
         return errors;
     }
 
-    /// <summary>Modules 1–9 in the specification's integration order, plus the dashboard's own settings.</summary>
+    /// <summary>Modules 1–10 in the specification's integration order, plus the dashboard's own settings.</summary>
     private static void AddModules(IServiceCollection services, IConfiguration configuration)
     {
         // 1. Core Application
@@ -190,6 +191,10 @@ public static class CompositionRoot
 
         // 9. Automation Engine (Phase 8)
         services.AddAutomation(configuration);
+
+        // 10. Logging & Monitoring: activity logger, hunting statistics (the Serilog pipeline and the Error Logger are
+        // registered with the logging infrastructure, AddApplicationLogging).
+        services.AddMonitoring(configuration);
 
         // 11. UI Dashboard preferences
         services.AddOptions<UiSettings>().Bind(configuration.GetSection(UiSettings.SectionName));

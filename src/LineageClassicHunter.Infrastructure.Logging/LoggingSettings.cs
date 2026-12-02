@@ -19,6 +19,9 @@ public sealed class LoggingSettings
     /// <summary>Number of entries kept in the in-memory activity feed.</summary>
     public int ActivityFeedCapacity { get; set; } = 200;
 
+    /// <summary>Number of recent warnings/errors kept by the error log (Module 10 Error Logger).</summary>
+    public int ErrorLogCapacity { get; set; } = 100;
+
     /// <summary>Log directory. Empty means <c>%LOCALAPPDATA%\LineageClassicHunter\logs</c>.</summary>
     public string? LogDirectory { get; set; }
 
@@ -52,6 +55,11 @@ public sealed class LoggingSettings
         if (ActivityFeedCapacity is < 1 or > 10_000)
         {
             errors.Add($"{SectionName}:{nameof(ActivityFeedCapacity)} must be between 1 and 10000.");
+        }
+
+        if (ErrorLogCapacity is < 1 or > 10_000)
+        {
+            errors.Add($"{SectionName}:{nameof(ErrorLogCapacity)} must be between 1 and 10000.");
         }
 
         if (RetainedFileCountLimit is < 1 or > 365)

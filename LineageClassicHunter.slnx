@@ -11,6 +11,7 @@
     <Project Path="src/LineageClassicHunter.Infrastructure.Hosting/LineageClassicHunter.Infrastructure.Hosting.csproj" />
     <Project Path="src/LineageClassicHunter.Infrastructure.Logging/LineageClassicHunter.Infrastructure.Logging.csproj" />
     <Project Path="src/LineageClassicHunter.MemoryInspection/LineageClassicHunter.MemoryInspection.csproj" />
+    <Project Path="src/LineageClassicHunter.Monitoring/LineageClassicHunter.Monitoring.csproj" />
     <Project Path="src/LineageClassicHunter.Tracking/LineageClassicHunter.Tracking.csproj" />
     <Project Path="src/LineageClassicHunter.WindowsIntegration/LineageClassicHunter.WindowsIntegration.csproj" />
   </Folder>
@@ -27,6 +28,7 @@
     <Project Path="tests/LineageClassicHunter.Infrastructure.Logging.Tests/LineageClassicHunter.Infrastructure.Logging.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.IntegrationTests/LineageClassicHunter.IntegrationTests.csproj" />
     <Project Path="tests/LineageClassicHunter.MemoryInspection.Tests/LineageClassicHunter.MemoryInspection.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.Monitoring.Tests/LineageClassicHunter.Monitoring.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Tracking.Tests/LineageClassicHunter.Tracking.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.WindowsIntegration.Tests/LineageClassicHunter.WindowsIntegration.Tests.csproj" />
   </Folder>

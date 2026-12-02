@@ -20,6 +20,7 @@
     <ProjectReference Include="..\LineageClassicHunter.Infrastructure.Logging\LineageClassicHunter.Infrastructure.Logging.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.WindowsIntegration\LineageClassicHunter.WindowsIntegration.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.MemoryInspection\LineageClassicHunter.MemoryInspection.csproj" />
+    <ProjectReference Include="..\LineageClassicHunter.Monitoring\LineageClassicHunter.Monitoring.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.GameStateProvider\LineageClassicHunter.GameStateProvider.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Detection\LineageClassicHunter.Detection.csproj" />
     <ProjectReference Include="..\LineageClassicHunter.Tracking\LineageClassicHunter.Tracking.csproj" />
