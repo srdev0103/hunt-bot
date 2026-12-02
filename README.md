@@ -18,7 +18,7 @@ implementation (no placeholders) and is wired into the application.
 | 5 | Detection Engine | Complete | OpenCV template matching and projection; screen analysis (HP/MP bars, death indicator). Needs your templates/regions |
 | 6 | Monster Tracking | Complete | Identity, position, velocity; memory + visual fusion; time-based ageing |
 | 7 | Decision Engine | Complete | Rule-based selection, priorities, distance, switching (baseline progress, unknown-HP limit), actions |
-| 8 | Hunting Engine | Complete | 8-state machine, validated transitions, pause/resume, recovery; confirmed/probable/lost kills |
+| 8 | Hunting Engine | Complete | 8-state machine, validated transitions, pause/resume, recovery; confirmed/probable kills, lost and abandoned targets |
 | 9 | Automation Engine | Complete | Documented SendInput mouse/keyboard, foreground-only, cancellation, ordered commands |
 | 10 | Logging & Monitoring | Complete | Activity, errors, statistics, runtime status, performance, diagnostics |
 | 11 | UI Dashboard | Complete | Dashboard, controls, status indicators, activity log, Settings, Diagnostics window, dark/light theme |
@@ -45,9 +45,9 @@ Module 10 observes the other modules through their public events; the modules do
 - **Error Logger** (`IErrorLog`): every warning and error from any component, counted per level and source, with the
   most recent entries (exception type and message kept separately).
 - **Hunting Statistics** (`IHuntingStatisticsMonitor`): per session, the Hunting Engine's own counts (confirmed,
-  probable, lost, engaged) and active time, plus derived values: kills per hour (confirmed and estimated), average time
-  to kill, paused time, abandoned targets, healing and rest presses, errors per cause, automatic recoveries, and a
-  history of ended sessions.
+  probable, lost, abandoned, engaged) and active time, plus derived values: kills per hour (confirmed and estimated),
+  average time to kill, paused time, healing and rest presses, errors per cause, automatic recoveries, and a history of
+  ended sessions.
 - **Runtime Status Monitoring** (`IRuntimeStatusMonitor`): one health level (inactive / good / warning / error) and a
   short summary per module, updated on every module change. The same rules (`HealthRules`) colour the dashboard's dots.
 - **Performance Monitoring** (`IPerformanceMonitor`): every few seconds, each module's timings (runs, failures, last /
@@ -83,8 +83,9 @@ whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms
 - **Header:** application status, theme toggle (moon/sun), Diagnostics, Settings (gear).
 - **Hunting card:** hunting state, current target, kills, runtime (with confirmed kills per hour after a minute of
   active hunting), automation. *Kills* shows **confirmed** kills
-  (seen dead while attacked); next to it, when non-zero: "+3 probable (≈15 estimated) · 2 lost". Probable kills
-  (vanished while attacked, not confirmed) are never added to the confirmed count. Coloured dots: green = working,
+  (seen dead while attacked); next to it, when non-zero: "+3 probable (≈15 estimated) · 2 lost · 4 abandoned". Probable
+  kills (vanished while attacked, not confirmed) are never added to the confirmed count; *abandoned* targets were left
+  while still alive (stuck, beyond the leash, or switched away from). Coloured dots: green = working,
   amber = needs attention or paused, red = failed or blocked, grey = off/idle.
 - **Game connection:** one dot per stage (process → window → memory → game state → screen analysis) so you can see where a problem is.
 - **Game instance selector** (inside *Game connection*, only when several game processes are running): pick the
@@ -187,14 +188,17 @@ to see validation issues.
 
 ### Pointing the app at the game
 
-Set the game's executable name (with or without `.exe`) in `appsettings.json`:
+Open **Settings**, choose the game in **Select game window** (or type its executable name, with or without `.exe`),
+Save and restart. This is saved to your own `%LOCALAPPDATA%\LineageClassicHunter\usersettings.json`, which overrides
+the shipped defaults:
 
 ```json
 "WindowsIntegration": { "GameProcessNames": [ "<game executable name>" ] }
 ```
 
-Until a name is set, the dashboard shows **Game process: Not configured**. Easier: open **Settings**, choose the game
-in **Select game window**, Save and restart.
+Do not put the game in the shipped `appsettings.json`: it must identify no game (a test enforces this), otherwise the
+tests built from it would find and inspect whatever game is running on the machine. Until a name is set, the dashboard
+shows **Game process: Not configured**.
 
 ## Requirements
 
@@ -249,6 +253,8 @@ dotnet run --project src/LineageClassicHunter.App
 | `Decision:StuckTimeoutSeconds` / `IgnoreStuckTargetSeconds` | `8` / `30`    | Abandon a target without progress (HP falling or distance shrinking, measured against the last progress); ignore it for a while |
 | `Decision:UnknownHpAttackTimeoutSeconds`         | `60`                     | Limit for attacking a target in range whose HP cannot be read (no damage evidence); `0` = no limit. Also in the Settings panel |
 | `Decision:ProgressDistance`                      | `0.5`                    | Distance decrease that counts as approach progress     |
+| `Decision:ProgressHpRatio`                       | `0.02`                   | HP decrease that counts as damage (progress); smaller changes are treated as HP-bar noise |
+| `Decision:NetProgressTimeoutSeconds`             | `24`                     | Abandon a target in range whose HP has not fallen overall for this long (it regenerates as fast as it is hit); `0` = off |
 | `Decision:MaxTrackAgeSeconds` / `AllowVisualOnlyTargets` / `MinVisualConfidence` | `2` / `true` / `0.85` | Candidate validation |
 | `Decision:HealHpRatio` / `HealingCooldownSeconds` | `0.5` / `3`             | Healing rule                                           |
 | `Decision:RestHpRatio` / `RestMpRatio` / `RestUntilHpRatio` | `0.6` / `0.2` / `0.9` | Resting rule                                 |

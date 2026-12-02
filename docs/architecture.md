@@ -208,17 +208,22 @@ and returned. The same input always gives the same decision.
 3. *Switching*: keep the engaged target unless it becomes invalid, is **stuck** (below; then it is ignored for
    `IgnoreStuckTargetSeconds`), or another candidate beats it by more than `SwitchMargin` (hysteresis).
 
-**Stuck detection** (`TargetLock` baselines, D55):
+**Stuck detection** (`TargetLock` baselines, D55, D68):
 
-- *Progress* = HP fell below the **baseline** HP, or the distance shrank to baseline − `ProgressDistance` or less. The
-  baseline is the HP and distance at the last progress and only moves on progress, so slow steady approaches accumulate,
-  while back-and-forth movement and regeneration do not count. The first time a target's HP becomes known it becomes the
-  HP baseline and restarts the clock (once per lock).
+- *Progress* = HP fell at least `ProgressHpRatio` (0.02) below the **baseline** HP, or the distance shrank to
+  baseline − `ProgressDistance` or less. The distance baseline only moves on progress, so slow steady approaches
+  accumulate and back-and-forth movement does not count. The HP baseline also **follows regeneration upward** without
+  restarting the clock, so a target that healed (e.g. while the player rested) is not abandoned just because it has not
+  yet fallen below its earlier lowest HP; smaller changes than `ProgressHpRatio` are treated as HP-bar noise. The first
+  time a target's HP becomes known it becomes the HP baseline and restarts the clock (once per lock).
+- *Net damage* (in range, HP known): a second clock requires HP to fall `ProgressHpRatio` below the HP at the last net
+  damage (`TargetLock.NetHpReference`) within `NetProgressTimeoutSeconds` (24 s; `0` = off). It catches a target that
+  regenerates as fast as it is hit, whose individual hits still count as progress. Leaving the attack range clears it.
 - Which timeout applies:
 
 | Situation | Clock starts at | Timeout |
 |---|---|---|
-| Within `AttackRange`, HP known | last progress | `StuckTimeoutSeconds` (8 s) |
+| Within `AttackRange`, HP known | last progress; and last net damage | `StuckTimeoutSeconds` (8 s); `NetProgressTimeoutSeconds` (24 s), whichever runs out first |
 | Within `AttackRange`, HP **unknown** (visual-only track, memory without HP) | last progress | `UnknownHpAttackTimeoutSeconds` (60 s; `0` = none) |
 | Out of range (approaching) | later of last progress and `LastInRangeAt` | `StuckTimeoutSeconds` |
 
@@ -282,8 +287,11 @@ snapshot's `Sequence`, so a late, older command is ignored (D64).
 once the game is back. Internal fault: Error, retried after `ErrorRetryIntervalSeconds`. Player death: Error until the user
 acts. Automatic attempts are limited by `MaxRecoveryAttempts` (reset by a successful attack); when exhausted the session stops.
 
-**Statistics.** `ConfirmedKills`, `ProbableKills` and `TargetsLost` (exclusive; `EstimatedKills` = confirmed + probable
-is computed only, never stored), targets acquired, and active time (pauses and errors are excluded).
+**Statistics.** Every engagement that ends during the hunt is counted in exactly one of `ConfirmedKills`,
+`ProbableKills`, `TargetsLost` (died or disappeared, classified before the decision) or `TargetsAbandoned` (the decision
+left a target that was still alive and tracked: stuck, leash, outscored/switched, no longer eligible; D69).
+`EstimatedKills` = confirmed + probable is computed only, never stored. Targets acquired = the four counters + the current
+target + engagements cut short by Stop, an error or a recovery. Active time excludes pauses and errors.
 
 ## Automation Engine (Module 9)
 
@@ -504,6 +512,10 @@ documented before the next):
 | C9 | Tracking | Time-based ageing of visual-only tracks; accepted decisions recorded | D65-D67 |
 | C10 | Docs | Final consistency pass (spec 13.6) | - |
 
+The final audit then found three issues, fixed with approval: the shipped `appsettings.json` named a real game, so tests
+identified the live client (H1; it ships `[]` again, a test enforces it, and the README points to the user settings);
+the HP baseline did not follow regeneration (M2, D68); and targets left while alive were not counted (M1, D69).
+
 Concurrency fixes found by repeated full-suite runs along the way: automation status after a halt (C4), a lost target
 during a game outage (C3), view models ignoring out-of-order snapshots (D61), a dependency-injection cycle (C6), stale
 hunting commands after Pause/Stop (D64) and late activity records (C8).
@@ -579,3 +591,5 @@ hunting commands after Pause/Stop (D64) and late activity records (C8).
 | D65 | Correction C9 (approved, decision M): visual-only tracks also age by time (`Tracking:MaxVisualTrackAgeSeconds`, 3 s); the Tracking module gets a maintenance timer (`AgeingIntervalMilliseconds`, 500 ms) that runs the normal update (amends D29) | Found by the audit: a visual track only aged on new Ok frames, so when detection stopped (window not in the foreground) stale tracks stayed on the dashboard; without an event nothing would trigger the ageing |
 | D66 | Accepted (C9): the two `ScreenProjection` validators (Detection, Automation) are kept | Both only call the shared `ScreenProjection.Validate()`, so the rules exist once. A single class is not possible: `IValidateOptions` may not live in Abstractions (BCL only) and modules may not reference each other |
 | D67 | Accepted (C9): the dashboard view model observes every module through its Abstractions contract (many constructor dependencies) | Spec 5.1 forbids the UI *controlling* internal modules; it observes snapshots only, and every control goes through `IHuntingSessionController` and `IProcessMonitor`'s public selection methods. An aggregating façade would duplicate the modules' snapshots without removing a real dependency |
+| D68 | Audit finding M2 (approved option: follow up + net-loss cap): the HP baseline follows regeneration upward; `Decision:ProgressHpRatio` (0.02) is the damage threshold; `Decision:NetProgressTimeoutSeconds` (24) abandons a target in range without net damage; `TargetLock` gains `NetHpReference`/`NetReferenceAt` (additive) | Replaces part of D55: a healed target was abandoned after 8 s although every hit landed; the net clock keeps the protection against a target that heals as fast as it is hit. The C1 test asserting the old rule was replaced by tests for both cases |
+| D69 | Audit finding M1 (approved option: new counter): `HuntingStatistics.TargetsAbandoned` (additive, default 0) counts targets the decision left while alive and tracked; the statistics monitor reports the engine's count instead of deriving it from activity records | Every ended engagement is now in exactly one counter; switches were previously counted nowhere and the derived count missed them |

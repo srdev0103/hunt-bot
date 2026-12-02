@@ -40,9 +40,10 @@ public enum TargetChange
 /// <summary>The engaged target and the progress information used to detect a stuck fight.</summary>
 /// <remarks>
 /// Progress is measured against a <b>baseline</b>: the target's HP and distance at the last moment progress was made.
-/// The baseline changes only when progress is made (HP fell below it, or the distance shrank by at least
-/// <c>ProgressDistance</c>), so slow but steady progress accumulates instead of being lost tick by tick, and a target
-/// that only moves back and forth or regenerates does not count as progress.
+/// The distance baseline changes only on progress (the distance shrank by at least <c>ProgressDistance</c>), so slow but
+/// steady approaches accumulate and back-and-forth movement does not count. The HP baseline also follows the HP upward when
+/// the target regenerates, so each real hit (a drop of at least <c>ProgressHpRatio</c>) counts as progress again; a
+/// target that regenerates as fast as it is hit is caught by the <b>net</b> reference instead (<see cref="NetHpReference"/>).
 /// </remarks>
 /// <param name="TrackId">Tracked monster ID.</param>
 /// <param name="AcquiredAt">When it was selected.</param>
@@ -53,13 +54,20 @@ public enum TargetChange
 /// Last time the target was within attack range. When a target steps out of range, the approach gets a fresh
 /// stuck window from this moment, so a long fight is not abandoned the instant the monster steps back.
 /// </param>
+/// <param name="NetHpReference">
+/// HP at the last <b>net</b> damage while in attack range (a fall of at least <c>ProgressHpRatio</c> below this value,
+/// regardless of regeneration in between); <c>null</c> while out of range or before the HP is known in range.
+/// </param>
+/// <param name="NetReferenceAt">When <see cref="NetHpReference"/> was set (the start of the <c>NetProgressTimeoutSeconds</c> clock).</param>
 public sealed record TargetLock(
     long TrackId,
     DateTimeOffset AcquiredAt,
     double? BaselineHpRatio,
     double BaselineDistance,
     DateTimeOffset LastProgressAt,
-    DateTimeOffset? LastInRangeAt = null);
+    DateTimeOffset? LastInRangeAt = null,
+    double? NetHpReference = null,
+    DateTimeOffset? NetReferenceAt = null);
 
 /// <summary>
 /// Everything the engine remembers between decisions. Passed in and returned explicitly, so every decision is a pure

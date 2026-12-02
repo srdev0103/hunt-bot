@@ -71,19 +71,89 @@ public sealed class TargetProgressTests
     }
 
     [Fact]
-    public void RegenerationAboveTheBaseline_IsNotProgress_OnlyNetDamageIs()
+    public void Regeneration_MovesTheHpBaselineUp_WithoutCountingAsProgress_AndTheNextHitIsProgress()
     {
         var selector = Create();
         var current = Lock(0.6, 1);
 
         var regenerated = SelectAt(selector, current, 3, InRange(0.8)).NextLock!;
-        Assert.Equal((0.6, T0), (regenerated.BaselineHpRatio!.Value, regenerated.LastProgressAt));
+        Assert.Equal((0.8, T0), (regenerated.BaselineHpRatio!.Value, regenerated.LastProgressAt));
 
-        var damagedButAboveBaseline = SelectAt(selector, regenerated, 5, InRange(0.7)).NextLock!;
-        Assert.Equal((0.6, T0), (damagedButAboveBaseline.BaselineHpRatio!.Value, damagedButAboveBaseline.LastProgressAt));
+        var hit = SelectAt(selector, regenerated, 5, InRange(0.7)).NextLock!;
+        Assert.Equal((0.7, T0.AddSeconds(5)), (hit.BaselineHpRatio!.Value, hit.LastProgressAt));
+    }
 
-        var netDamage = SelectAt(selector, damagedButAboveBaseline, 7, InRange(0.55)).NextLock!;
-        Assert.Equal((0.55, T0.AddSeconds(7)), (netDamage.BaselineHpRatio!.Value, netDamage.LastProgressAt));
+    [Fact]
+    public void HealedTarget_TakingLongerThanTheStuckTimeoutToFallBelowItsEarlierLow_IsKept()
+    {
+        // Engaged at 30 % HP, healed to 90 % (e.g. while the player rested), then hit for 3 % per second: it needs 20 s to
+        // get back below 30 %, far beyond StuckTimeoutSeconds (8), yet every hit is real progress.
+        double HpAt(double t) => t < 1 ? 0.3 : Math.Round(0.9 - (0.03 * (t - 1)), 3);
+
+        var final = Engage(Create(), Lock(0.3, 1), 0, 30, 1, t => InRange(HpAt(t)));
+
+        Assert.Equal(T0.AddSeconds(30), final.LastProgressAt);
+        Assert.Equal(0.03, final.BaselineHpRatio!.Value, 3);
+    }
+
+    [Fact]
+    public void TargetRegeneratingAsFastAsItIsHit_IsAbandonedAfterTheNetProgressTimeout()
+    {
+        // Every hit takes 3 % (progress for the 8 s rule), but it heals 3 % in between: no net damage.
+        var selector = Create();
+        TrackedMonster Healer(double t) => InRange(Math.Round(t / 0.2) % 2 == 0 ? 0.6 : 0.63);
+
+        // The net reference becomes 0.6 at the first hit (0.4 s); 24 s later the target is abandoned.
+        var current = Engage(selector, Lock(0.6, 1), 0, 24.4, 0.2, Healer);
+        Assert.Equal((0.6, T0.AddSeconds(0.4)), (current.NetHpReference!.Value, current.NetReferenceAt!.Value));
+        Assert.True(current.LastProgressAt > T0.AddSeconds(24), "Individual hits should still count as progress.");
+
+        var abandoned = SelectAt(selector, current, 24.6, Healer(24.6));
+
+        Assert.Equal(TargetChange.Lost, abandoned.Change);
+        Assert.Contains("no net damage for 24 s", abandoned.Reason, StringComparison.Ordinal);
+        Assert.True(abandoned.NextIgnoredUntil.ContainsKey(1), "An abandoned target is ignored for a while.");
+    }
+
+    [Fact]
+    public void NetProgressTimeoutZero_DisablesTheNetRule()
+    {
+        var selector = Create(s => s.NetProgressTimeoutSeconds = 0);
+        TrackedMonster Healer(double t) => InRange(Math.Round(t / 0.2) % 2 == 0 ? 0.6 : 0.63);
+
+        var final = Engage(selector, Lock(0.6, 1), 0, 120, 0.2, Healer);
+
+        Assert.True(final.LastProgressAt > T0.AddSeconds(119));
+    }
+
+    [Fact]
+    public void HpNoiseSmallerThanProgressHpRatio_IsNotProgress()
+    {
+        var selector = Create(); // ProgressHpRatio = 0.02.
+        TrackedMonster Noisy(double t) => InRange(Math.Round(t / 0.2) % 2 == 0 ? 0.5 : 0.51);
+
+        var current = Engage(selector, Lock(0.5, 1), 0, 8, 0.2, Noisy);
+        Assert.Equal(T0, current.LastProgressAt);
+
+        var abandoned = SelectAt(selector, current, 8.2, Noisy(8.2));
+        Assert.Equal(TargetChange.Lost, abandoned.Change);
+        Assert.Contains("no progress for 8 s", abandoned.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LeavingTheAttackRange_ClearsTheNetReference_AndReturningStartsAFreshOne()
+    {
+        var selector = Create();
+
+        var inRange = SelectAt(selector, Lock(0.6, 1), 1, InRange(0.6)).NextLock!;
+        Assert.Equal((0.6, T0.AddSeconds(1)), (inRange.NetHpReference!.Value, inRange.NetReferenceAt!.Value));
+
+        var outOfRange = SelectAt(selector, inRange, 2, Monster(1, 104, 100, hp: 0.6)).NextLock!;
+        Assert.Null(outOfRange.NetHpReference);
+        Assert.Null(outOfRange.NetReferenceAt);
+
+        var back = SelectAt(selector, outOfRange, 3, InRange(0.6)).NextLock!;
+        Assert.Equal(T0.AddSeconds(3), back.NetReferenceAt);
     }
 
     [Fact]

@@ -446,6 +446,88 @@ public sealed class HuntingEngineTests
         (engine.Current.Statistics.ConfirmedKills, engine.Current.Statistics.ProbableKills, engine.Current.Statistics.TargetsLost);
 
     [Fact]
+    public void SwitchingAwayFromALiveTarget_IsAbandoned_NotLostOrKilled()
+    {
+        using var engine = Create();
+        var first = Monsters.Orc(1);
+        var second = Monsters.Orc(2);
+        _tracker.Set(first, second);
+        engine.Start();
+        _decisions.Always(DecisionAction.Attack, first);
+        engine.Tick();
+        engine.Tick(); // Kept: nothing ends.
+        Assert.Equal(0, engine.Current.Statistics.TargetsAbandoned);
+
+        _decisions.Always(DecisionAction.Attack, second, "Switched: a target scores 6 higher (margin 5).");
+        engine.Tick();
+
+        Assert.Equal((0, 0, 0), Counts(engine));
+        Assert.Equal((1, 2), (engine.Current.Statistics.TargetsAbandoned, engine.Current.Statistics.TargetsAcquired));
+    }
+
+    [Fact]
+    public void LeavingALiveTarget_WithoutAReplacement_IsAbandoned()
+    {
+        using var engine = Create();
+        var orc = Monsters.Orc();
+        _tracker.Set(orc);
+        engine.Start();
+        _decisions.Always(DecisionAction.Attack, orc);
+        engine.Tick();
+
+        _decisions.Always(DecisionAction.Search, null, "Target abandoned: no progress for 8 s.");
+        engine.Tick();
+
+        Assert.Equal((0, 0, 0), Counts(engine));
+        Assert.Equal(1, engine.Current.Statistics.TargetsAbandoned);
+    }
+
+    [Fact]
+    public void EveryEndedEngagement_IsCountedInExactlyOneCounter()
+    {
+        using var engine = Create();
+        engine.Start();
+
+        // 1: killed (confirmed).
+        _tracker.Set(Monsters.Orc(1));
+        _decisions.Always(DecisionAction.Attack, Monsters.Orc(1));
+        engine.Tick();
+        _tracker.Set(Monsters.Orc(1, alive: false));
+        _decisions.Always(DecisionAction.Search);
+        engine.Tick();
+        _time.Advance(1.5);
+        engine.Tick();
+
+        // 2: switched away from (abandoned) to 3; 3 left without replacement (abandoned).
+        _tracker.Set(Monsters.Orc(2), Monsters.Orc(3));
+        _decisions.Always(DecisionAction.Attack, Monsters.Orc(2));
+        engine.Tick();
+        _decisions.Always(DecisionAction.Attack, Monsters.Orc(3));
+        engine.Tick();
+        _decisions.Always(DecisionAction.Search);
+        engine.Tick();
+
+        var s = engine.Current.Statistics;
+        Assert.Equal((1, 0, 0, 2, 3), (s.ConfirmedKills, s.ProbableKills, s.TargetsLost, s.TargetsAbandoned, s.TargetsAcquired));
+        Assert.Equal(s.TargetsAcquired, s.ConfirmedKills + s.ProbableKills + s.TargetsLost + s.TargetsAbandoned);
+    }
+
+    [Fact]
+    public async Task StoppingDuringAFight_IsNotAnAbandonment()
+    {
+        using var engine = Create();
+        var orc = Monsters.Orc();
+        _tracker.Set(orc);
+        engine.Start();
+        _decisions.Always(DecisionAction.Attack, orc);
+        engine.Tick();
+
+        Assert.True((await engine.StopAsync(TestContext.Current.CancellationToken)).Accepted);
+
+        Assert.Equal((0, 0, 0, 0), (engine.Current.Statistics.ConfirmedKills, engine.Current.Statistics.ProbableKills, engine.Current.Statistics.TargetsLost, engine.Current.Statistics.TargetsAbandoned));
+    }
+
+    [Fact]
     public void VanishedWhileAttacking_WithLowHp_IsAProbableKill_NeverAConfirmedOne()
     {
         using var engine = Attacking(Monsters.Orc(hp: 0.2));

@@ -174,6 +174,9 @@ public sealed class DashboardViewModelTests
 
         _hunting.Publish(_hunting.Current with { Statistics = _hunting.Current.Statistics with { ProbableKills = 0 } });
         Assert.Equal("2 lost", vm.KillDetailText);
+
+        _hunting.Publish(_hunting.Current with { Statistics = _hunting.Current.Statistics with { TargetsAbandoned = 4 } });
+        Assert.Equal("2 lost · 4 abandoned", vm.KillDetailText);
     }
 
     [Fact]

@@ -22,8 +22,8 @@ internal static class T
     public static TrackedMonster Monster(long id, string name = "Orc", double? hp = 1.0) =>
         new(id, id + 100, name, new WorldPosition(1, 0), WorldVelocity.Zero, hp, true, TrackSources.GameState, T0, T0, 0, 1);
 
-    public static HuntingStatistics Stats(DateTimeOffset? started, int confirmed = 0, int acquired = 0, int probable = 0, int lost = 0, TimeSpan? active = null, DateTimeOffset? activeSince = null) =>
-        new(started, confirmed, acquired, active ?? TimeSpan.Zero, activeSince, probable, lost);
+    public static HuntingStatistics Stats(DateTimeOffset? started, int confirmed = 0, int acquired = 0, int probable = 0, int lost = 0, TimeSpan? active = null, DateTimeOffset? activeSince = null, int abandoned = 0) =>
+        new(started, confirmed, acquired, active ?? TimeSpan.Zero, activeSince, probable, lost, abandoned);
 
     public static HuntingSnapshot Snapshot(HuntingState state, HuntingStatistics statistics, TrackedMonster? target = null, string reason = "", HuntingErrorKind error = HuntingErrorKind.None) =>
         HuntingSnapshot.Initial with { Sequence = 1, State = state, Statistics = statistics, Target = target, Reason = reason, ErrorKind = error };

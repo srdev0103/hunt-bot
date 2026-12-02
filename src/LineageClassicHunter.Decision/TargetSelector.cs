@@ -86,9 +86,12 @@ internal sealed class TargetSelector : ITargetSelector
             ignoredUntil[current.TrackId] = now.AddSeconds(_settings.IgnoreStuckTargetSeconds);
             return Replace(
                 current.TrackId,
-                progress.HpUnknownInRange
-                    ? $"Target abandoned: attacked for {Format(timeout)} s without evidence of damage (HP unknown)."
-                    : $"Target abandoned: no progress for {Format(timeout)} s.");
+                progress.Kind switch
+                {
+                    StuckKind.HpUnknownInRange => $"Target abandoned: attacked for {Format(timeout)} s without evidence of damage (HP unknown).",
+                    StuckKind.NoNetDamage => $"Target abandoned: no net damage for {Format(timeout)} s (it regenerates as fast as it is hit).",
+                    _ => $"Target abandoned: no progress for {Format(timeout)} s.",
+                });
         }
 
         var challenger = ranked.FirstOrDefault(c => c.Monster.TrackId != current.TrackId);
@@ -171,8 +174,13 @@ internal sealed class TargetSelector : ITargetSelector
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
-    /// <item>Progress = HP fell below the baseline HP, or the distance shrank to at most baseline − <c>ProgressDistance</c>.
-    /// Only then do the baselines move, so steady progress accumulates and back-and-forth movement or regeneration does not count.</item>
+    /// <item>Progress = HP fell at least <c>ProgressHpRatio</c> below the baseline HP, or the distance shrank to at most
+    /// baseline − <c>ProgressDistance</c>. The distance baseline moves only on progress, so steady approaches accumulate and
+    /// back-and-forth movement does not count. The HP baseline also follows regeneration upward (without restarting the
+    /// clock), so a target that healed is not abandoned merely because it has not yet fallen below its earlier lowest HP.</item>
+    /// <item>Within attack range with HP known, a second clock requires <b>net</b> damage: HP must fall
+    /// <c>ProgressHpRatio</c> below the HP at the last net damage within <c>NetProgressTimeoutSeconds</c> (0 = off), so a
+    /// target that regenerates as fast as it is hit is still abandoned. Leaving the range clears this reference.</item>
     /// <item>The first time the target's HP becomes known, it becomes the HP baseline and restarts the clock: from then on
     /// damage can be measured. The HP baseline is kept if HP becomes unknown again, so this can happen once per lock.</item>
     /// <item>Within attack range with HP unknown there is no evidence of damage: <c>UnknownHpAttackTimeoutSeconds</c>
@@ -188,7 +196,8 @@ internal sealed class TargetSelector : ITargetSelector
         var distance = engaged.Distance;
         var inRange = distance <= _settings.AttackRange;
 
-        var hpFell = hp is { } h && current.BaselineHpRatio is { } baseHp && h < baseHp;
+        var hpFell = hp is { } h && current.BaselineHpRatio is { } baseHp && IsDamage(baseHp, h);
+        var hpRose = hp is { } r && current.BaselineHpRatio is { } lowHp && r > lowHp;
         var closer = distance <= current.BaselineDistance - _settings.ProgressDistance;
         var hpFirstKnown = hp is not null && current.BaselineHpRatio is null;
 
@@ -196,29 +205,58 @@ internal sealed class TargetSelector : ITargetSelector
             ? current with { BaselineHpRatio = hp ?? current.BaselineHpRatio, BaselineDistance = distance, LastProgressAt = now }
             : hpFirstKnown
                 ? current with { BaselineHpRatio = hp, LastProgressAt = now }
-                : current;
-        if (inRange)
-        {
-            next = next with { LastInRangeAt = now };
-        }
+                : hpRose
+                    ? current with { BaselineHpRatio = hp } // Regeneration: follow it up, but it is not progress.
+                    : current;
 
         if (!inRange)
         {
+            next = next with { NetHpReference = null, NetReferenceAt = null };
             var since = current.LastInRangeAt is { } left && left > next.LastProgressAt ? left : next.LastProgressAt;
-            return new Progress(next, since, _settings.StuckTimeoutSeconds, false);
+            return new Progress(next, since, _settings.StuckTimeoutSeconds, StuckKind.NoProgress);
         }
 
-        if (hp is null)
+        next = next with { LastInRangeAt = now };
+        if (hp is not { } known)
         {
             double? unknownHpTimeout = _settings.UnknownHpAttackTimeoutSeconds > 0 ? _settings.UnknownHpAttackTimeoutSeconds : null;
-            return new Progress(next, next.LastProgressAt, unknownHpTimeout, true);
+            return new Progress(next, next.LastProgressAt, unknownHpTimeout, StuckKind.HpUnknownInRange);
         }
 
-        return new Progress(next, next.LastProgressAt, _settings.StuckTimeoutSeconds, false);
+        if (next.NetHpReference is not { } reference || next.NetReferenceAt is null || IsDamage(reference, known))
+        {
+            next = next with { NetHpReference = known, NetReferenceAt = now };
+        }
+
+        var noProgress = new Progress(next, next.LastProgressAt, _settings.StuckTimeoutSeconds, StuckKind.NoProgress);
+        if (_settings.NetProgressTimeoutSeconds <= 0 || next.NetReferenceAt is not { } netSince)
+        {
+            return noProgress;
+        }
+
+        // Both clocks apply; report the one that runs out first.
+        var netDeadline = netSince.AddSeconds(_settings.NetProgressTimeoutSeconds);
+        return netDeadline < next.LastProgressAt.AddSeconds(_settings.StuckTimeoutSeconds)
+            ? new Progress(next, netSince, _settings.NetProgressTimeoutSeconds, StuckKind.NoNetDamage)
+            : noProgress;
+    }
+
+    /// <summary>Absorbs floating-point error in HP differences (0.30 - 0.28 is slightly below 0.02).</summary>
+    private const double HpTolerance = 1e-9;
+
+    /// <summary>Whether HP fell from <paramref name="from"/> to <paramref name="to"/> by at least <c>ProgressHpRatio</c>.</summary>
+    private bool IsDamage(double from, double to) => to < from && from - to >= _settings.ProgressHpRatio - HpTolerance;
+
+    /// <summary>Which stuck rule a <see cref="Progress"/> clock belongs to (for the abandonment reason).</summary>
+    private enum StuckKind
+    {
+        NoProgress,
+        HpUnknownInRange,
+        NoNetDamage,
     }
 
     /// <summary>Result of <see cref="EvaluateProgress"/>: the updated lock and when the stuck clock started (null timeout = none).</summary>
-    private sealed record Progress(TargetLock Lock, DateTimeOffset ClockStart, double? TimeoutSeconds, bool HpUnknownInRange);
+    private sealed record Progress(TargetLock Lock, DateTimeOffset ClockStart, double? TimeoutSeconds, StuckKind Kind);
 
     private double Score(TrackedMonster monster, double distance)
     {

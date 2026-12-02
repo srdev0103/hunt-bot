@@ -73,6 +73,18 @@ public sealed class DecisionSettings
     /// <summary>Distance decrease that counts as progress while approaching.</summary>
     public double ProgressDistance { get; set; } = 0.5;
 
+    /// <summary>
+    /// HP decrease (0-1) that counts as damage. Small enough for a single hit, large enough that HP-bar noise is not
+    /// mistaken for damage (the HP baseline follows regeneration upward, so noise must not count).
+    /// </summary>
+    public double ProgressHpRatio { get; set; } = 0.02;
+
+    /// <summary>
+    /// A target within <see cref="AttackRange"/> whose HP has not fallen by <see cref="ProgressHpRatio"/> overall for this
+    /// long is abandoned, even if individual hits land (it regenerates as fast as it is hit). 0 disables it.
+    /// </summary>
+    public double NetProgressTimeoutSeconds { get; set; } = 24;
+
     // ---- Target selection validation ----
 
     /// <summary>Tracks not confirmed for longer than this are not targeted.</summary>
@@ -127,6 +139,8 @@ public sealed class DecisionSettingsValidator : IValidateOptions<DecisionSetting
         Require(options.StuckTimeoutSeconds > 0 && options.IgnoreStuckTargetSeconds >= 0, "StuckTimeoutSeconds must be positive and IgnoreStuckTargetSeconds not negative.");
         Require(options.UnknownHpAttackTimeoutSeconds >= 0, "UnknownHpAttackTimeoutSeconds must not be negative (0 disables it).");
         Require(options.ProgressDistance >= 0, "ProgressDistance must not be negative.");
+        Require(options.ProgressHpRatio is >= 0 and < 1, "ProgressHpRatio must be at least 0 and less than 1.");
+        Require(options.NetProgressTimeoutSeconds >= 0, "NetProgressTimeoutSeconds must not be negative (0 disables it).");
         Require(options.MaxTrackAgeSeconds > 0, "MaxTrackAgeSeconds must be positive.");
         Require(Ratio(options.MinVisualConfidence), "MinVisualConfidence must be between 0 and 1.");
         Require(Ratio(options.HealHpRatio) && Ratio(options.RestHpRatio) && Ratio(options.RestMpRatio) && Ratio(options.RestUntilHpRatio), "HP/MP ratios must be between 0 and 1.");

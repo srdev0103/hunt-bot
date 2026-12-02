@@ -178,11 +178,11 @@ public static class GameStatusFormatter
             : action;
     }
 
-    /// <summary>"+3 probable (≈15 estimated) · 2 lost": probable kills are never added to the confirmed count.</summary>
+    /// <summary>"+3 probable (≈15 estimated) · 2 lost · 4 abandoned": probable kills are never added to the confirmed count.</summary>
     public static string FormatKillDetail(HuntingStatistics statistics)
     {
         ArgumentNullException.ThrowIfNull(statistics);
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (statistics.ProbableKills > 0)
         {
             parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"+{statistics.ProbableKills} probable (≈{statistics.EstimatedKills} estimated)"));
@@ -191,6 +191,11 @@ public static class GameStatusFormatter
         if (statistics.TargetsLost > 0)
         {
             parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{statistics.TargetsLost} lost"));
+        }
+
+        if (statistics.TargetsAbandoned > 0)
+        {
+            parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{statistics.TargetsAbandoned} abandoned"));
         }
 
         return string.Join(" · ", parts);

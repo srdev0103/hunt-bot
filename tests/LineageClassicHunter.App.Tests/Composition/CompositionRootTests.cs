@@ -65,6 +65,26 @@ public sealed class CompositionRootTests : IDisposable
     }
 
     /// <summary>
+    /// The shipped defaults must not identify a game: otherwise the tests built from them would find and inspect whatever
+    /// game happens to be running on the machine. Each user's game goes in their own <c>usersettings.json</c>.
+    /// </summary>
+    [Fact]
+    public void ShippedAppSettings_IdentifyNoGame()
+    {
+        var configuration = CompositionRoot.BuildConfiguration(AppContext.BaseDirectory);
+
+        var names = configuration.GetSection("WindowsIntegration:GameProcessNames").GetChildren()
+            .Select(c => c.Value).Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+
+        Assert.True(
+            names.Count == 0,
+            $"appsettings.json ships game process names ({string.Join(", ", names)}). Set them in the Settings panel " +
+            "(saved to %LOCALAPPDATA%\\LineageClassicHunter\\usersettings.json) instead.");
+        Assert.True(string.IsNullOrEmpty(configuration["WindowsIntegration:WindowClassName"]), "appsettings.json ships a window class.");
+        Assert.True(string.IsNullOrEmpty(configuration["WindowsIntegration:WindowTitleContains"]), "appsettings.json ships a window title.");
+    }
+
+    /// <summary>
     /// The application manager depends on every module and Module 10 observes the application manager: that must not be a
     /// constructor cycle (the container cannot detect it through factory registrations and would deadlock, not throw).
     /// </summary>

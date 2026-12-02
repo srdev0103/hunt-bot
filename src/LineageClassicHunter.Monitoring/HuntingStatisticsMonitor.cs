@@ -11,10 +11,10 @@ namespace LineageClassicHunter.Monitoring;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>The counts (confirmed/probable kills, lost, acquired) and the active time are the Hunting Engine's own
+/// <item>The counts (confirmed/probable kills, lost, abandoned, acquired) and the active time are the Hunting Engine's own
 /// (<see cref="HuntingStatistics"/>): nothing is counted twice or differently.</item>
-/// <item>Derived here: paused time, abandoned targets, time to kill (from engaging a target to its kill record), healing
-/// and rest presses, automatic recoveries (from activity records) and errors per cause (from the engine's transitions).</item>
+/// <item>Derived here: paused time, time to kill (from engaging a target to its kill record), healing and rest presses,
+/// automatic recoveries (from activity records) and errors per cause (from the engine's transitions).</item>
 /// <item>A session starts with Idle/Stopped → Searching and ends with → Stopped; ended sessions go to <see cref="History"/>.</item>
 /// </list>
 /// </remarks>
@@ -177,11 +177,6 @@ internal sealed partial class HuntingStatisticsMonitor : IHuntingStatisticsMonit
 
                     break;
                 case ActivityKind.TargetLost or ActivityKind.TargetAbandoned:
-                    if (record.Kind == ActivityKind.TargetAbandoned)
-                    {
-                        _session.Abandoned++;
-                    }
-
                     if (record.TargetTrackId is { } gone)
                     {
                         _session.EngagedAt.Remove(gone);
@@ -230,8 +225,6 @@ internal sealed partial class HuntingStatisticsMonitor : IHuntingStatisticsMonit
 
         public Dictionary<HuntingErrorKind, int> ErrorsByKind { get; } = [];
 
-        public int Abandoned { get; set; }
-
         public int Healing { get; set; }
 
         public int Rests { get; set; }
@@ -271,7 +264,7 @@ internal sealed partial class HuntingStatisticsMonitor : IHuntingStatisticsMonit
                 statistics.ProbableKills,
                 statistics.TargetsLost,
                 statistics.TargetsAcquired,
-                Abandoned,
+                statistics.TargetsAbandoned,
                 TimesToKill.Count == 0 ? null : TimeSpan.FromTicks((long)TimesToKill.Average(t => t.Ticks)),
                 Healing,
                 Rests,

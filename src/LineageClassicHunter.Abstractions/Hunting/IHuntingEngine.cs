@@ -45,9 +45,10 @@ public sealed record HuntingCommand(HuntingCommandKind Kind, DecisionAction Acti
 
 /// <summary>Statistics of the current or last hunting session.</summary>
 /// <remarks>
-/// Every engagement that ends because the engaged target died or disappeared is counted in exactly one of
-/// <see cref="ConfirmedKills"/>, <see cref="ProbableKills"/> or <see cref="TargetsLost"/>. A target that is switched away
-/// from or abandoned while still alive and tracked is in none of them.
+/// Every engagement that ends during the hunt is counted in exactly one of <see cref="ConfirmedKills"/>,
+/// <see cref="ProbableKills"/>, <see cref="TargetsLost"/> (died or disappeared) or <see cref="TargetsAbandoned"/> (left
+/// while still alive and tracked). So <see cref="TargetsAcquired"/> = the four counters + the current target, plus
+/// engagements cut short by Stop, an error or an automatic recovery (which are not outcomes of the fight).
 /// </remarks>
 /// <param name="StartedAt">When the session was started.</param>
 /// <param name="ConfirmedKills">Targets confirmed dead while being attacked (seen dead, or with HP 0).</param>
@@ -59,6 +60,10 @@ public sealed record HuntingCommand(HuntingCommandKind Kind, DecisionAction Acti
 /// unknown or low). Likely killed but not confirmed; never included in <see cref="ConfirmedKills"/>.
 /// </param>
 /// <param name="TargetsLost">Targets that disappeared without sufficient evidence of death.</param>
+/// <param name="TargetsAbandoned">
+/// Targets the Decision Engine left while they were still alive and tracked: stuck (no progress), beyond the leash,
+/// outscored by another target (a switch), or no longer eligible.
+/// </param>
 public sealed record HuntingStatistics(
     DateTimeOffset? StartedAt,
     int ConfirmedKills,
@@ -66,7 +71,8 @@ public sealed record HuntingStatistics(
     TimeSpan AccumulatedActiveTime,
     DateTimeOffset? ActiveSince,
     int ProbableKills = 0,
-    int TargetsLost = 0)
+    int TargetsLost = 0,
+    int TargetsAbandoned = 0)
 {
     public static HuntingStatistics Empty { get; } = new(null, 0, 0, TimeSpan.Zero, null);
 

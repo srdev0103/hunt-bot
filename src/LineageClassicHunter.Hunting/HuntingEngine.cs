@@ -288,6 +288,14 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
 
         var decision = _decisions.Decide(new DecisionContext(state, tracking, _memory, now));
         _memory = decision.NextMemory;
+        if (outcome == EngagementOutcome.None && engagedId is { } leftId && _memory.Target?.TrackId != leftId)
+        {
+            // The decision left a target that is still alive and tracked (stuck, leash, outscored, no longer eligible).
+            draft.Statistics = draft.Statistics with { TargetsAbandoned = draft.Statistics.TargetsAbandoned + 1 };
+            var leftName = tracking.Monsters.FirstOrDefault(m => m.TrackId == leftId)?.Name ?? _lastSeenTarget?.Name ?? "target";
+            LogEngagementEnded(leftName, leftId, $"abandoned while alive ({decision.Reason})");
+        }
+
         _lastSeenTarget = _memory.Target is { } engagedNow ? tracking.Monsters.FirstOrDefault(m => m.TrackId == engagedNow.TrackId) : null;
         _stateAvailableLastTick = stateAvailable;
         draft.Target = decision.Target;

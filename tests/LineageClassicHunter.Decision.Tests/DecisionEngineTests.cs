@@ -320,6 +320,9 @@ public sealed class DecisionRegistrationTests
     [InlineData("Decision:MinVisualConfidence", "-1")]
     [InlineData("Decision:SwitchMargin", "-1")]
     [InlineData("Decision:UnknownHpAttackTimeoutSeconds", "-1")]
+    [InlineData("Decision:ProgressHpRatio", "-0.1")]
+    [InlineData("Decision:ProgressHpRatio", "1")]
+    [InlineData("Decision:NetProgressTimeoutSeconds", "-1")]
     public void InvalidSettings_FailOnResolve(string key, string value)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
@@ -345,5 +348,13 @@ public sealed class DecisionRegistrationTests
     public void UnknownHpAttackTimeout_DefaultsTo60Seconds()
     {
         Assert.Equal(60, new DecisionSettings().UnknownHpAttackTimeoutSeconds);
+    }
+
+    [Fact]
+    public void ProgressHpRatio_AndNetProgressTimeout_HaveTheirDefaults()
+    {
+        var settings = new DecisionSettings();
+
+        Assert.Equal((0.02, 24.0), (settings.ProgressHpRatio, settings.NetProgressTimeoutSeconds));
     }
 }

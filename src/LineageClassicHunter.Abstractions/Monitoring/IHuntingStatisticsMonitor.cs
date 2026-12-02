@@ -11,7 +11,7 @@ namespace LineageClassicHunter.Abstractions.Monitoring;
 /// <param name="ProbableKills">Probable kills (never included in <paramref name="ConfirmedKills"/>).</param>
 /// <param name="TargetsLost">Targets lost without evidence of death.</param>
 /// <param name="TargetsAcquired">Targets engaged.</param>
-/// <param name="TargetsAbandoned">Targets given up while still alive.</param>
+/// <param name="TargetsAbandoned">Targets left while still alive (stuck, leash, switched away from, no longer eligible); the engine's count.</param>
 /// <param name="AverageTimeToKill">Average time from engaging a target to its (confirmed or probable) kill.</param>
 /// <param name="HealingUses">Healing key presses.</param>
 /// <param name="Rests">Rest key presses.</param>

@@ -263,12 +263,12 @@ public sealed class HuntingStatisticsMonitorTests
     {
         using var monitor = Create();
         StartSession(T0);
-        _hunting.Publish(Snapshot(HuntingState.Searching, Stats(T0, confirmed: 6, acquired: 9, probable: 2, lost: 1, active: TimeSpan.FromMinutes(30))));
+        _hunting.Publish(Snapshot(HuntingState.Searching, Stats(T0, confirmed: 6, acquired: 12, probable: 2, lost: 1, active: TimeSpan.FromMinutes(30), abandoned: 3)));
         _time.Now = T0.AddHours(1);
 
         var report = monitor.Current;
 
-        Assert.Equal((6, 2, 1, 9), (report.ConfirmedKills, report.ProbableKills, report.TargetsLost, report.TargetsAcquired));
+        Assert.Equal((6, 2, 1, 3, 12), (report.ConfirmedKills, report.ProbableKills, report.TargetsLost, report.TargetsAbandoned, report.TargetsAcquired));
         Assert.Equal(8, report.EstimatedKills);
         Assert.Equal(TimeSpan.FromMinutes(30), report.ActiveTime);
         Assert.Equal(12, report.ConfirmedKillsPerHour);
@@ -287,7 +287,7 @@ public sealed class HuntingStatisticsMonitorTests
         Activity(ActivityKind.ProbableKill, 32, 2);    // 20 s.
         Activity(ActivityKind.TargetAcquired, 40, 3);
         Activity(ActivityKind.TargetLost, 45, 3);      // Not a kill: no time to kill.
-        Activity(ActivityKind.TargetAbandoned, 50, 4);
+        Activity(ActivityKind.TargetAbandoned, 50, 4); // Counted by the engine, not here (see the counts test).
         Activity(ActivityKind.HealingUsed, 51);
         Activity(ActivityKind.HealingUsed, 52);
         Activity(ActivityKind.RestStarted, 53);
@@ -302,7 +302,7 @@ public sealed class HuntingStatisticsMonitorTests
 
         Assert.Equal(TimeSpan.FromSeconds(15), report.AverageTimeToKill);
         Assert.Equal(TimeSpan.FromSeconds(30), report.PausedTime);
-        Assert.Equal((1, 2, 1, 1), (report.TargetsAbandoned, report.HealingUses, report.Rests, report.AutomaticRecoveries));
+        Assert.Equal((0, 2, 1, 1), (report.TargetsAbandoned, report.HealingUses, report.Rests, report.AutomaticRecoveries));
         Assert.Equal(1, report.ErrorsByKind[HuntingErrorKind.GameUnavailable]);
     }
 
