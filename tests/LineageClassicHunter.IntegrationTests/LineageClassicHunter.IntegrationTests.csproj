@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Phase 10: full-system integration tests. They build the application's real container (composition root and every
+    module) and replace only the outermost edges: the game window (a fake window tracker), the game itself (a scripted
+    world supplied through the public IGameStateDataProvider contract) and the operating system's input queue (a fake
+    SendInput sender, so no real input is ever sent).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LineageClassicHunter.App\LineageClassicHunter.App.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+</Project>

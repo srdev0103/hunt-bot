@@ -197,7 +197,7 @@ public sealed class GameStateManagerTests
     }
 
     [Fact]
-    public void FailingProvider_IsIsolated_AndReportedAsError()
+    public void FailingProvider_IsIsolated_AndReportedAsAWarning()
     {
         _screen.OnCollect = () => throw new InvalidOperationException("camera unplugged");
 
@@ -205,8 +205,21 @@ public sealed class GameStateManagerTests
 
         Assert.Equal(850, state.Player.Hp); // Other providers still contribute.
         Assert.False(state.Providers.Single(p => p.Name == "Screen").IsAvailable);
-        Assert.Contains(state.Issues, i => i.Subject == "Screen" && i.Message.Contains("camera unplugged", StringComparison.Ordinal));
-        Assert.Equal(GameStateStatus.Partial, state.Status); // Errors prevent Ready.
+        Assert.Contains(state.Issues, i => i.Subject == "Screen" && i.Severity == ValidationSeverity.Warning
+            && i.Message.Contains("camera unplugged", StringComparison.Ordinal));
+        // Phase 10 change: a failing supplementary provider no longer blocks Ready when the others supply valid core data.
+        Assert.Equal(GameStateStatus.Ready, state.Status);
+    }
+
+    [Fact]
+    public void FailingSoleProvider_LeavesTheStateNotReady()
+    {
+        _memory.OnCollect = () => throw new InvalidOperationException("memory unreadable");
+
+        var state = Create(_process, _memory).Refresh(); // Memory is the only source of player data.
+
+        Assert.Null(state.Player.Hp);
+        Assert.NotEqual(GameStateStatus.Ready, state.Status);
     }
 
     [Fact]

@@ -4,7 +4,7 @@ A modular Windows desktop application (C# / .NET 10 / WPF) for Lineage Classic h
 Requirements: [MASTER_DEVELOPMENT_SPECIFICATION.md](MASTER_DEVELOPMENT_SPECIFICATION.md).
 Architecture and rules: [docs/architecture.md](docs/architecture.md).
 
-## Current status: Phase 9 (UI Dashboard) complete
+## Current status: Phase 10 (Integration & Testing) complete — all spec phases done
 
 | Area                                                                            | Status                                               |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -21,7 +21,17 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 | Phase 7: hunting state machine (8 states, validated transitions, pause/resume, error recovery) | Done                    |
 | Phase 8: automation (SendInput mouse/keyboard), Start/Pause/Resume/Stop          | Done                                                 |
 | Phase 9: dashboard layout, status indicators, activity log, Settings panel, dark/light theme, window selection | Done |
-| Phase 10: full integration and lifecycle testing                                 | **Not implemented**                                  |
+| Phase 10: full-system integration, error handling, resources, performance, lifecycle | Done (`tests/LineageClassicHunter.IntegrationTests`) |
+
+### Integration tests
+
+`LineageClassicHunter.IntegrationTests` builds the real application (composition root, every module, shipped
+`appsettings.json`) and replaces only its edges: the game window, the game (a small scripted world that reacts to the
+application's clicks and keys) and Windows' input queue (no real input is ever sent). It covers complete hunts from
+game data to clicks and back, healing, pause/resume, losing focus, game outages and recovery, player death, blocked
+input, failing providers and observers, a module failing at startup, shutdown during a hunt, the dashboard showing the
+real services, repeated sessions without thread or handle leaks, and performance budgets. Measured on a desktop: the
+whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms; a hunting step is 200 ms).
 
 ### Dashboard
 

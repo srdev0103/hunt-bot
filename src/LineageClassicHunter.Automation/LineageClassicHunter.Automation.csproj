@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LineageClassicHunter.Automation.Tests" />
+    <!-- Lets the integration tests replace the SendInput sender (IInputSender) so no real input is sent. -->
+    <InternalsVisibleTo Include="LineageClassicHunter.IntegrationTests" />
   </ItemGroup>
 
 </Project>

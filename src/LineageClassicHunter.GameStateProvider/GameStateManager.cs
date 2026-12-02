@@ -92,7 +92,9 @@ internal sealed partial class GameStateManager : IGameStateProvider
         }
         catch (Exception ex)
         {
-            // A failing provider must not take the whole game state down.
+            // A failing provider must not take the whole game state down. It is reported as a warning (and as
+            // unavailable in Providers): if the remaining providers still supply valid core data the state can be Ready;
+            // if the failing provider was the only source, core data is missing and the state is Partial anyway.
             if (_failingProviders.Add(provider.Name))
             {
                 LogProviderFailed(ex, provider.Name);
@@ -102,7 +104,7 @@ internal sealed partial class GameStateManager : IGameStateProvider
                 provider.Name,
                 provider.Kind,
                 ex.Message,
-                [new StateValidationIssue(ValidationSeverity.Error, provider.Name, $"Provider failed: {ex.Message}")]);
+                [new StateValidationIssue(ValidationSeverity.Warning, provider.Name, $"Provider failed: {ex.Message}")]);
         }
     }
 

@@ -36,6 +36,7 @@ tests/
   LineageClassicHunter.Hunting.Tests           All 64 state pairs, lifecycle commands, coordination, kills, error recovery
   LineageClassicHunter.Automation.Tests        Click geometry, raw SendInput events, cancellation/release, safety guards
   LineageClassicHunter.App.Tests               View models, settings storage/validation, themes, composition, XAML smoke tests
+  LineageClassicHunter.IntegrationTests        Full system: real container + scripted world; pipeline, errors, lifecycle, resources, performance
   LineageClassicHunter.Architecture.Tests      Dependency rules and module-contract guards
 ```
 
@@ -300,6 +301,29 @@ the same validators as startup (`CompositionRoot.ValidateSettings`) before writi
 apply at the next start (modules read settings once); the theme applies immediately. Structured settings (memory
 fields/collections, detection templates) remain in `appsettings.json`.
 
+## Testing strategy
+
+| Level | Where | What is real |
+|---|---|---|
+| Unit | `tests/<Module>.Tests` | One module; collaborators are fakes of `Abstractions` interfaces |
+| OS integration | WindowsIntegration, MemoryInspection, Detection, Automation tests | Real Win32 calls against the test's own process/windows (never another process; one zero-distance SendInput) |
+| System integration | `IntegrationTests` | The whole container built by `CompositionRoot` from the shipped settings |
+| Architecture | `Architecture.Tests` | Dependency rules, module contracts, no circular references |
+
+**System integration harness.** `HunterHost` registers three edge replacements *before* the composition root (the modules
+use `TryAdd`, so these win) and changes nothing else:
+
+```
+ScriptedWorld (IGameStateDataProvider, priority 1000) ──► Game State ─► Tracking ─► Decision ─► Hunting ─► Automation
+      ▲  hits / moves / heals                                                                              │
+      └──────────────── RecordingInputSender (replaces the SendInput sender; decodes raw INPUT events) ◄───────┘
+FakeGameWindow (IWindowTracker): the game window, always "foreground" unless a test says otherwise
+```
+
+The scripted world converts each click back to a world position with the application's own `ScreenProjection`: a
+click on a monster's feet hits it, any other click moves the player. A hunt therefore only succeeds if the whole chain,
+including click geometry, is correct.
+
 ## Application lifecycle
 
 `ApplicationManager` owns the application lifecycle (not the hunting lifecycle, which belongs to the Hunting Engine).
@@ -388,3 +412,6 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D49 | Settings panel validates with the startup validators (`CompositionRoot.ValidateSettings`) | One source of truth for validity; a saved file can never fail the next start |
 | D50 | Window selection via a new additive contract `IWindowCandidateProvider` (Windows Integration) | Window enumeration belongs to Module 2, not the UI; no existing interface changed |
 | D51 | Collection overrides cannot remove items defined in `appsettings.json` (reported as an error) | Configuration layers merge item by item; an override can change or add items only |
+| D52 | System tests replace only the edges (window, game, OS input) and build everything else with the real composition root | Tests the shipped wiring and settings, not a test-specific assembly of modules |
+| D53 | `Automation` grants `InternalsVisibleTo` to `IntegrationTests` (for `IInputSender`) | The SendInput sender is internal by design; the alternative, making it public, would widen the module's API |
+| D54 | A failing game-state provider is reported as a **Warning** (was Error) | Found by integration testing: one broken supplementary provider kept the state Partial and stopped hunting although the main provider's data was complete and valid. A failing sole provider still leaves core data missing, so the state is not Ready |

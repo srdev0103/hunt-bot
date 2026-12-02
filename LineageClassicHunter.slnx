@@ -25,6 +25,7 @@
     <Project Path="tests/LineageClassicHunter.Hunting.Tests/LineageClassicHunter.Hunting.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Infrastructure.Hosting.Tests/LineageClassicHunter.Infrastructure.Hosting.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Infrastructure.Logging.Tests/LineageClassicHunter.Infrastructure.Logging.Tests.csproj" />
+    <Project Path="tests/LineageClassicHunter.IntegrationTests/LineageClassicHunter.IntegrationTests.csproj" />
     <Project Path="tests/LineageClassicHunter.MemoryInspection.Tests/LineageClassicHunter.MemoryInspection.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.Tracking.Tests/LineageClassicHunter.Tracking.Tests.csproj" />
     <Project Path="tests/LineageClassicHunter.WindowsIntegration.Tests/LineageClassicHunter.WindowsIntegration.Tests.csproj" />
