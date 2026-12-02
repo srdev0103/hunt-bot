@@ -227,7 +227,7 @@ Recovery**. *Recovery* means post-combat recovery (post-kill pause, healing, res
 | Targeting | Recovery ➕ | healing needed while approaching |
 | Attacking | Recovery | target killed (post-kill pause) or healing needed |
 | Attacking | Targeting ➕ | target moved out of range / switched to a distant target |
-| Attacking | Searching ➕ | target vanished without a kill |
+| Attacking | Searching ➕ | target lost (vanished without evidence of a kill) |
 | Recovery | Searching | recovered, nothing to fight |
 | Recovery | Targeting / Attacking ➕ | recovered while a target is engaged |
 | active | Paused | Pause (the state is remembered) |
@@ -239,8 +239,17 @@ Recovery**. *Recovery* means post-combat recovery (post-kill pause, healing, res
 **Coordination.** Every tick (`TickIntervalMilliseconds`, via `PollingWorker`) the engine calls `IDecisionEngine` with its
 own `DecisionMemory` and maps the action to a state: UseHealing/Rest → Recovery, Search → Searching,
 Approach → Targeting, Attack → Attacking. Multi-step moves (Searching → Targeting → Attacking) are taken one validated step
-at a time and reported together. A **kill** is counted when the engaged target dies or vanishes while being attacked;
-`PostKillRecoverySeconds` of Recovery follow (healing is still allowed).
+at a time and reported together. When the engaged target dies or disappears, `EngagementOutcomes` classifies the end of
+the engagement from evidence only (D56):
+
+| Evidence | Outcome |
+|---|---|
+| Seen dead / HP 0 while **Attacking** (or last seen with HP 0, then vanished) | **Confirmed kill** |
+| Vanished while Attacking, game state available on this and the previous tick, last known HP unknown or ≤ `VanishedKillMaxHpRatio` | **Probable kill** |
+| Vanished or died while not Attacking; vanished around an unavailable game state (the tracker drops memory tracks then) or after a pause; last known HP above the threshold | **Lost** |
+
+A target switched away from or abandoned while still alive is none of these. Confirmed and probable kills are followed by
+`PostKillRecoverySeconds` of Recovery (healing is still allowed); a lost target is not.
 
 **Output.** `CommandIssued` publishes `HuntingCommand`s: `Execute(action, target)` or `Halt` (on Pause, Stop and Error).
 Repeated identical commands are not re-issued. The Automation Engine (Phase 8) will execute them.
@@ -249,7 +258,8 @@ Repeated identical commands are not re-issued. The Automation Engine (Phase 8) w
 once the game is back. Internal fault: Error, retried after `ErrorRetryIntervalSeconds`. Player death: Error until the user
 acts. Automatic attempts are limited by `MaxRecoveryAttempts` (reset by a successful attack); when exhausted the session stops.
 
-**Statistics.** Kills, targets acquired, and active time (pauses and errors are excluded).
+**Statistics.** `ConfirmedKills`, `ProbableKills` and `TargetsLost` (exclusive; `EstimatedKills` = confirmed + probable
+is computed only, never stored), targets acquired, and active time (pauses and errors are excluded).
 
 ## Automation Engine (Module 9)
 
@@ -433,3 +443,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D53 | `Automation` grants `InternalsVisibleTo` to `IntegrationTests` (for `IInputSender`) | The SendInput sender is internal by design; the alternative, making it public, would widen the module's API |
 | D54 | A failing game-state provider is reported as a **Warning** (was Error) | Found by integration testing: one broken supplementary provider kept the state Partial and stopped hunting although the main provider's data was complete and valid. A failing sole provider still leaves core data missing, so the state is not Ready |
 | D55 | Correction C1 (approved): stuck detection measures progress against a baseline (`TargetLock.BaselineHpRatio` / `BaselineDistance`, renamed from `LastHpRatio` / `LastDistance`); new `TargetLock.LastInRangeAt` (optional, trailing) and `Decision:UnknownHpAttackTimeoutSeconds` (default 60 s, `0` = off) | Found by the audit: progress was compared tick to tick, so slow approaches never counted, and a target in range with unknown HP was abandoned after 8 s although being attacked. `LastInRangeAt` was added during implementation: without it, an unknown-HP monster stepping back after a long fight was abandoned instantly |
+| D56 | Correction C2 (approved): `HuntingStatistics.Kills` renamed to `ConfirmedKills`; added `ProbableKills`, `TargetsLost` (trailing, defaults 0) and computed `EstimatedKills`; `Hunting:VanishedKillMaxHpRatio` (0.5) | Found by the audit: every vanished target counted as a kill, including a transiently unavailable game state and monsters leaving the object list. The three counts are exclusive, and probable kills are never counted as confirmed |

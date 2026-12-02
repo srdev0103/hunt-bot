@@ -26,7 +26,7 @@ public sealed class FullPipelineTests
 
         Assert.True(host.Session.Start().Accepted);
         await HunterHost.WaitUntil(() => host.World.AliveMonsters == 0, "every monster is dead");
-        await HunterHost.WaitUntil(() => host.Hunting.Current.Statistics.Kills == 3, "the hunt has counted three kills");
+        await HunterHost.WaitUntil(() => host.Hunting.Current.Statistics.ConfirmedKills == 3, "the hunt has counted three confirmed kills");
         await HunterHost.WaitUntil(() => host.Hunting.Current.State == HuntingState.Searching, "the hunt searches for more");
 
         // The game saw real attacks (clicks on the monsters' feet) and real moves (clicks on the ground).

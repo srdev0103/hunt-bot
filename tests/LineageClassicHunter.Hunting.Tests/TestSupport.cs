@@ -89,6 +89,7 @@ internal sealed class ScriptedDecisionEngine : IDecisionEngine
 
 internal static class Monsters
 {
-    public static TrackedMonster Orc(long id = 1, bool alive = true) =>
-        new(id, id + 100, "Orc", new WorldPosition(1, 0), WorldVelocity.Zero, alive ? 1.0 : 0, alive, TrackSources.GameState, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 1);
+    /// <summary>An orc next to the player; <paramref name="hp"/> overrides the HP ratio (default: 1 alive, 0 dead); <paramref name="hpUnknown"/> hides it.</summary>
+    public static TrackedMonster Orc(long id = 1, bool alive = true, double? hp = null, bool hpUnknown = false) =>
+        new(id, id + 100, "Orc", new WorldPosition(1, 0), WorldVelocity.Zero, hpUnknown ? null : hp ?? (alive ? 1.0 : 0), alive, TrackSources.GameState, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 1);
 }

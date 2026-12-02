@@ -142,14 +142,14 @@ public sealed class HuntingEngineTests
     public async Task NewSession_ResetsStatistics()
     {
         using var engine = Attacking(Monsters.Orc());
-        _tracker.Set();
+        _tracker.Set(Monsters.Orc(alive: false));
         engine.Tick(); // Kill.
-        Assert.Equal(1, engine.Current.Statistics.Kills);
+        Assert.Equal(1, engine.Current.Statistics.ConfirmedKills);
 
         await engine.StopAsync(TestContext.Current.CancellationToken);
         engine.Start();
 
-        Assert.Equal(0, engine.Current.Statistics.Kills);
+        Assert.Equal(HuntingStatistics.Empty with { StartedAt = engine.Current.Statistics.StartedAt, ActiveSince = engine.Current.Statistics.ActiveSince }, engine.Current.Statistics);
     }
 
     // ---------------- Behaviour coordination ----------------
@@ -207,7 +207,7 @@ public sealed class HuntingEngineTests
         _decisions.Always(DecisionAction.Attack, orc);
         engine.Tick();
 
-        _tracker.Set(); // The orc died and disappeared.
+        _tracker.Set(Monsters.Orc(alive: false)); // The orc died.
         _decisions.Always(DecisionAction.Search);
         engine.Tick();
         Assert.Equal(HuntingState.Recovery, engine.Current.State);
@@ -217,7 +217,7 @@ public sealed class HuntingEngineTests
         engine.Tick();
 
         Assert.Equal(HuntingState.Searching, engine.Current.State);
-        Assert.Equal(1, engine.Current.Statistics.Kills);
+        Assert.Equal((1, 0, 0), (engine.Current.Statistics.ConfirmedKills, engine.Current.Statistics.ProbableKills, engine.Current.Statistics.TargetsLost));
         Assert.Equal(
         [
             (HuntingState.Idle, HuntingState.Searching),
@@ -237,7 +237,7 @@ public sealed class HuntingEngineTests
 
         engine.Tick();
 
-        Assert.Equal(1, engine.Current.Statistics.Kills);
+        Assert.Equal(1, engine.Current.Statistics.ConfirmedKills);
         Assert.Equal(DecisionAction.Wait, engine.Current.LastCommand!.Action);
     }
 
@@ -245,7 +245,7 @@ public sealed class HuntingEngineTests
     public void PostKillRecovery_HoldsEvenIfANewTargetIsInRange_ButAllowsHealing()
     {
         using var engine = Attacking(Monsters.Orc(1));
-        _tracker.Set(Monsters.Orc(2));
+        _tracker.Set(Monsters.Orc(1, alive: false), Monsters.Orc(2));
         _decisions.Always(DecisionAction.Attack, Monsters.Orc(2));
         engine.Tick(); // Kill of #1.
 
@@ -421,6 +421,172 @@ public sealed class HuntingEngineTests
         Assert.True(engine.Start().Accepted);
         Assert.Equal(HuntingState.Searching, engine.Current.State);
     }
+
+    // ---------------- Kill statistics: confirmed / probable / lost ----------------
+
+    private (int Confirmed, int Probable, int Lost) Counts(HuntingEngine engine) =>
+        (engine.Current.Statistics.ConfirmedKills, engine.Current.Statistics.ProbableKills, engine.Current.Statistics.TargetsLost);
+
+    [Fact]
+    public void VanishedWhileAttacking_WithLowHp_IsAProbableKill_NeverAConfirmedOne()
+    {
+        using var engine = Attacking(Monsters.Orc(hp: 0.2));
+        _tracker.Set();
+        _decisions.Always(DecisionAction.Search);
+
+        engine.Tick();
+
+        Assert.Equal((0, 1, 0), Counts(engine));
+        Assert.Equal(1, engine.Current.Statistics.EstimatedKills);
+        Assert.Equal(HuntingState.Recovery, engine.Current.State); // Post-kill recovery also follows a probable kill.
+        Assert.StartsWith("Probably killed Orc", engine.Current.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VanishedWhileAttacking_WithUnknownHp_IsAProbableKill()
+    {
+        using var engine = Attacking(Monsters.Orc(hpUnknown: true));
+        _tracker.Set();
+
+        engine.Tick();
+
+        Assert.Equal((0, 1, 0), Counts(engine));
+    }
+
+    [Fact]
+    public void VanishedWhileAttacking_AtHighHp_IsLost_WithoutPostKillRecovery()
+    {
+        using var engine = Attacking(Monsters.Orc(hp: 0.9));
+        _tracker.Set();
+        _decisions.Always(DecisionAction.Search);
+
+        engine.Tick();
+
+        Assert.Equal((0, 0, 1), Counts(engine));
+        Assert.Equal(HuntingState.Searching, engine.Current.State);
+    }
+
+    [Fact]
+    public void TransientlyUnavailableGameState_DropsTheTarget_AsLost_NotAsAKill()
+    {
+        using var engine = Attacking(Monsters.Orc(hp: 0.1));
+        _gameState.Current = FakeGameState.Unavailable();
+        _tracker.Set(); // The tracker drops memory tracks while the game state is unavailable.
+        _decisions.Always(DecisionAction.Wait);
+
+        engine.Tick();
+
+        Assert.Equal((0, 0, 1), Counts(engine));
+        Assert.Equal(HuntingState.Attacking, engine.Current.State); // Still within the grace period; no kill, no recovery.
+    }
+
+    [Fact]
+    public void VanishedOnTheTickAfterTheGameStateCameBack_IsLost()
+    {
+        using var engine = Attacking(Monsters.Orc(hp: 0.1));
+        _gameState.Current = FakeGameState.Unavailable();
+        engine.Tick(); // Target still tracked (e.g. visually) while the game state is unavailable.
+
+        _gameState.Current = FakeGameState.Ready();
+        _tracker.Set();
+        engine.Tick();
+
+        Assert.Equal((0, 0, 1), Counts(engine));
+    }
+
+    [Fact]
+    public void VanishedOrDiedWhileApproaching_IsLost()
+    {
+        using var engine = Create();
+        _tracker.Set(Monsters.Orc(1), Monsters.Orc(2));
+        _decisions.Always(DecisionAction.Approach, Monsters.Orc(1));
+        engine.Start();
+        engine.Tick();
+        Assert.Equal(HuntingState.Targeting, engine.Current.State);
+
+        _tracker.Set(Monsters.Orc(2)); // #1 vanished.
+        _decisions.Always(DecisionAction.Approach, Monsters.Orc(2));
+        engine.Tick();
+        _tracker.Set(Monsters.Orc(2, alive: false)); // #2 died, but we were not attacking it.
+        engine.Tick();
+
+        Assert.Equal((0, 0, 2), Counts(engine));
+    }
+
+    [Fact]
+    public void SwitchingAwayFromALivingTarget_CountsNothing()
+    {
+        using var engine = Attacking(Monsters.Orc(1));
+        _tracker.Set(Monsters.Orc(1), Monsters.Orc(2));
+        _decisions.Always(DecisionAction.Attack, Monsters.Orc(2));
+
+        engine.Tick();
+        engine.Tick();
+
+        Assert.Equal((0, 0, 0), Counts(engine));
+    }
+
+    [Fact]
+    public void TargetGoneDuringAPause_IsLost_OnResume()
+    {
+        using var engine = Attacking(Monsters.Orc(hp: 0.1));
+        engine.Pause();
+        _tracker.Set();
+
+        engine.Resume(); // Re-evaluates at once.
+
+        Assert.Equal((0, 0, 1), Counts(engine));
+    }
+
+    [Fact]
+    public void EachEngagementCountsInExactlyOneStatistic()
+    {
+        using var engine = Create();
+        engine.Start();
+
+        void Engage(TrackedMonster target)
+        {
+            _tracker.Set(target);
+            _decisions.Always(DecisionAction.Attack, target);
+            engine.Tick();
+            Assert.Equal(HuntingState.Attacking, engine.Current.State);
+        }
+
+        void End(params TrackedMonster[] remaining)
+        {
+            _tracker.Set(remaining);
+            _decisions.Always(DecisionAction.Search);
+            engine.Tick();
+            _time.Advance(2); // Past post-kill recovery.
+            engine.Tick();
+        }
+
+        Engage(Monsters.Orc(1));
+        End(Monsters.Orc(1, alive: false)); // Confirmed.
+        Engage(Monsters.Orc(2, hp: 0.3));
+        End(); // Probable.
+        Engage(Monsters.Orc(3, hp: 1.0));
+        End(); // Lost.
+
+        Assert.Equal((1, 1, 1), Counts(engine));
+        Assert.Equal(2, engine.Current.Statistics.EstimatedKills);
+    }
+
+    [Fact]
+    public void VanishedKillMaxHpRatio_IsConfigurable()
+    {
+        using var engine = Create(s => s.VanishedKillMaxHpRatio = 0.9);
+        var orc = Monsters.Orc(hp: 0.8);
+        _tracker.Set(orc);
+        _decisions.Always(DecisionAction.Attack, orc);
+        engine.Start();
+        engine.Tick();
+
+        _tracker.Set();
+        engine.Tick();
+
+        Assert.Equal((0, 1, 0), Counts(engine));
+    }
 }
 
 public sealed class HuntingWorkerAndRegistrationTests
@@ -483,5 +649,11 @@ public sealed class HuntingWorkerAndRegistrationTests
 
         using var invalid = Build(("Hunting:TickIntervalMilliseconds", "1"));
         Assert.Throws<OptionsValidationException>(() => invalid.GetRequiredService<IOptions<HuntingSettings>>().Value);
+
+        using var invalidRatio = Build(("Hunting:VanishedKillMaxHpRatio", "1.5"));
+        Assert.Throws<OptionsValidationException>(() => invalidRatio.GetRequiredService<IOptions<HuntingSettings>>().Value);
+
+        using var defaults = Build();
+        Assert.Equal(0.5, defaults.GetRequiredService<IOptions<HuntingSettings>>().Value.VanishedKillMaxHpRatio);
     }
 }

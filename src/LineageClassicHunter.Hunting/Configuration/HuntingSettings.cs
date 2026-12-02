@@ -25,6 +25,12 @@ public sealed class HuntingSettings
     /// <summary>Short Recovery phase after a kill (e.g. for loot to drop) before searching again.</summary>
     public double PostKillRecoverySeconds { get; set; } = 1;
 
+    /// <summary>
+    /// A target that vanishes while being attacked counts as a <i>probable</i> kill only if its last known HP ratio is at
+    /// most this (or unknown); above it, the target is counted as lost (e.g. it walked out of the client's object list).
+    /// </summary>
+    public double VanishedKillMaxHpRatio { get; set; } = 0.5;
+
     public TimeSpan TickInterval => TimeSpan.FromMilliseconds(TickIntervalMilliseconds);
 }
 
@@ -44,6 +50,11 @@ public sealed class HuntingSettingsValidator : IValidateOptions<HuntingSettings>
         if (options.GameUnavailableGraceSeconds < 0 || options.ErrorRetryIntervalSeconds < 0 || options.PostKillRecoverySeconds < 0)
         {
             failures.Add($"{section}: durations must not be negative.");
+        }
+
+        if (options.VanishedKillMaxHpRatio is < 0 or > 1 || double.IsNaN(options.VanishedKillMaxHpRatio))
+        {
+            failures.Add($"{section}:{nameof(options.VanishedKillMaxHpRatio)} must be between 0 and 1.");
         }
 
         if (options.MaxRecoveryAttempts is < 0 or > 100)

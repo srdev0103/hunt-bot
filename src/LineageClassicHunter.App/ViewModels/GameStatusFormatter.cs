@@ -155,6 +155,24 @@ public static class GameStatusFormatter
             : action;
     }
 
+    /// <summary>"+3 probable (≈15 estimated) · 2 lost": probable kills are never added to the confirmed count.</summary>
+    public static string FormatKillDetail(HuntingStatistics statistics)
+    {
+        ArgumentNullException.ThrowIfNull(statistics);
+        var parts = new List<string>(2);
+        if (statistics.ProbableKills > 0)
+        {
+            parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"+{statistics.ProbableKills} probable (≈{statistics.EstimatedKills} estimated)"));
+        }
+
+        if (statistics.TargetsLost > 0)
+        {
+            parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{statistics.TargetsLost} lost"));
+        }
+
+        return string.Join(" · ", parts);
+    }
+
     public static string FormatDuration(TimeSpan duration) =>
         duration.ToString(duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
 

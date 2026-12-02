@@ -41,6 +41,10 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
     private int _recoveryAttempts;
     private DateTimeOffset? _postKillUntil;
 
+    // Evidence for classifying how an engagement ended (see EngagementOutcomes).
+    private TrackedMonster? _lastSeenTarget;
+    private bool _stateAvailableLastTick;
+
     public HuntingEngine(
         IGameStateProvider gameState,
         IMonsterTracker tracker,
@@ -107,6 +111,7 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
             _unavailableSince = null;
             _postKillUntil = null;
             _recoveryAttempts = 0;
+            ResetEngagementEvidence();
 
             var now = _timeProvider.GetUtcNow();
             var draft = new Draft(_current, now)
@@ -161,6 +166,7 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
             var draft = new Draft(_current, _timeProvider.GetUtcNow()) { ResumeState = null };
             MoveTo(draft, _current.ResumeState ?? HuntingState.Searching, "Resumed by the user.");
             _unavailableSince = null;
+            _stateAvailableLastTick = false; // Unknown after a pause: a target gone meanwhile is not claimed as a kill.
             published = Commit(draft);
         }
 
@@ -183,6 +189,7 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
             MoveTo(draft, HuntingState.Stopped, "Stopped by the user.");
             Issue(draft, HuntingCommandKind.Halt, DecisionAction.Wait, null, "Stopped.");
             _memory = DecisionMemory.Empty;
+            ResetEngagementEvidence();
             published = Commit(draft);
         }
 
@@ -244,21 +251,42 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
         var state = _gameState.Current;
         var tracking = _tracker.Current;
 
-        // Kill detection: the engaged target died or vanished while it was being attacked.
+        // How the engagement ended, if it did: confirmed kill, probable kill, or lost (counted exclusively).
+        var stateAvailable = state.Status != GameStateStatus.Unavailable;
         string? killed = null;
-        if (draft.State == HuntingState.Attacking && _memory.Target is { } engaged)
+        var engagedId = _memory.Target?.TrackId;
+        var outcome = EngagementOutcomes.Classify(
+            draft.State, engagedId, tracking, _lastSeenTarget, stateAvailable, _stateAvailableLastTick, _settings.VanishedKillMaxHpRatio);
+        if (outcome != EngagementOutcome.None)
         {
-            var target = tracking.Monsters.FirstOrDefault(m => m.TrackId == engaged.TrackId);
-            if (target is null || !target.IsAlive)
+            var name = tracking.Monsters.FirstOrDefault(m => m.TrackId == engagedId)?.Name ?? _lastSeenTarget?.Name ?? draft.Target?.Name ?? "target";
+            switch (outcome)
             {
-                killed = target?.Name ?? draft.Target?.Name ?? "target";
-                draft.Statistics = draft.Statistics with { Kills = draft.Statistics.Kills + 1 };
+                case EngagementOutcome.ConfirmedKill:
+                    draft.Statistics = draft.Statistics with { ConfirmedKills = draft.Statistics.ConfirmedKills + 1 };
+                    killed = $"Killed {name}.";
+                    break;
+                case EngagementOutcome.ProbableKill:
+                    draft.Statistics = draft.Statistics with { ProbableKills = draft.Statistics.ProbableKills + 1 };
+                    killed = $"Probably killed {name} (it vanished while being attacked).";
+                    break;
+                default:
+                    draft.Statistics = draft.Statistics with { TargetsLost = draft.Statistics.TargetsLost + 1 };
+                    break;
+            }
+
+            if (killed is not null)
+            {
                 _postKillUntil = now.AddSeconds(_settings.PostKillRecoverySeconds);
             }
+
+            LogEngagementEnded(name, engagedId!.Value, OutcomeText(outcome));
         }
 
         var decision = _decisions.Decide(new DecisionContext(state, tracking, _memory, now));
         _memory = decision.NextMemory;
+        _lastSeenTarget = _memory.Target is { } engagedNow ? tracking.Monsters.FirstOrDefault(m => m.TrackId == engagedNow.TrackId) : null;
+        _stateAvailableLastTick = stateAvailable;
         draft.Target = decision.Target;
         if (decision.TargetChange is TargetChange.Acquired or TargetChange.Switched)
         {
@@ -303,7 +331,7 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
             if (action != DecisionAction.UseHealing)
             {
                 action = DecisionAction.Wait;
-                reason = killed is not null ? $"Killed {killed}. Post-kill recovery." : "Post-kill recovery.";
+                reason = killed is not null ? $"{killed} Post-kill recovery." : "Post-kill recovery.";
             }
         }
 
@@ -337,8 +365,22 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
         _memory = DecisionMemory.Empty;
         _unavailableSince = null;
         _postKillUntil = null;
+        ResetEngagementEvidence();
         MoveTo(draft, HuntingState.Searching, $"Automatic recovery attempt {_recoveryAttempts} of {_settings.MaxRecoveryAttempts}.");
     }
+
+    private void ResetEngagementEvidence()
+    {
+        _lastSeenTarget = null;
+        _stateAvailableLastTick = false;
+    }
+
+    private static string OutcomeText(EngagementOutcome outcome) => outcome switch
+    {
+        EngagementOutcome.ConfirmedKill => "confirmed kill",
+        EngagementOutcome.ProbableKill => "probable kill (vanished while being attacked)",
+        _ => "lost (disappeared without sufficient evidence of death)",
+    };
 
     private void EnterError(Draft draft, HuntingErrorKind kind, string reason)
     {
@@ -497,6 +539,9 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Hunting {From} -> Error: {Reason}")]
     private partial void LogErrorEntered(string from, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Target {Name} #{TrackId}: {Outcome}")]
+    private partial void LogEngagementEnded(string name, long trackId, string outcome);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Hunting command {Kind} {Action} (target {Target})")]
     private partial void LogCommand(string kind, string action, string target);

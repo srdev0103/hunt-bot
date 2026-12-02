@@ -36,7 +36,9 @@ whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms
 ### Dashboard
 
 - **Header:** application status, theme toggle (moon/sun), Settings (gear).
-- **Hunting card:** hunting state, current target, kills, runtime, automation. Coloured dots: green = working,
+- **Hunting card:** hunting state, current target, kills, runtime, automation. *Kills* shows **confirmed** kills
+  (seen dead while attacked); next to it, when non-zero: "+3 probable (≈15 estimated) · 2 lost". Probable kills
+  (vanished while attacked, not confirmed) are never added to the confirmed count. Coloured dots: green = working,
   amber = needs attention or paused, red = failed or blocked, grey = off/idle.
 - **Game connection:** one dot per stage (process → window → memory → game state) so you can see where a problem is.
 - **Recent activity:** warnings in amber, errors in red; **Clear** empties the list (log files are kept).
@@ -173,7 +175,8 @@ dotnet run --project src/LineageClassicHunter.App
 | `Hunting:TickIntervalMilliseconds`               | `200`                    | Decision step interval while hunting (50–5000)         |
 | `Hunting:GameUnavailableGraceSeconds`            | `5`                      | Tolerated game-state outage before Error               |
 | `Hunting:AutoRecover` / `ErrorRetryIntervalSeconds` / `MaxRecoveryAttempts` | `true` / `5` / `3` | Automatic recovery from Error |
-| `Hunting:PostKillRecoverySeconds`                | `1`                      | Recovery pause after a kill                            |
+| `Hunting:PostKillRecoverySeconds`                | `1`                      | Recovery pause after a (confirmed or probable) kill    |
+| `Hunting:VanishedKillMaxHpRatio`                 | `0.5`                    | A target that vanishes while attacked is a *probable* kill only if its last known HP is at most this (or unknown); otherwise it is *lost* |
 | `Automation:Enabled`                             | `true`                   | When false, no input is ever sent                      |
 | `Automation:Keys:Heal` / `Keys:Rest`             | empty                    | Key names (`F5`, `Q`, `1`, `Space`, `NumPad1`, …); empty = skipped |
 | `Automation:AttackRepeatMilliseconds` / `MoveRepeatMilliseconds` / `HealRepeatMilliseconds` | `1000` / `600` / `3000` | Re-click / re-press intervals |

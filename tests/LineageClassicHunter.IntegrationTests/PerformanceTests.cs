@@ -70,7 +70,7 @@ public sealed class PerformanceTests
         Assert.True(host.Session.Start().Accepted);
         await HunterHost.WaitUntil(() => host.Input.EventCount > 0, "the first input");
         var firstInput = clock.Elapsed;
-        await HunterHost.WaitUntil(() => host.Hunting.Current.Statistics.Kills == 1, "the kill");
+        await HunterHost.WaitUntil(() => host.Hunting.Current.Statistics.ConfirmedKills == 1, "the kill");
         var kill = clock.Elapsed;
 
         Write($"Start → first input: {firstInput.TotalMilliseconds:N0} ms; start → kill (3 hits): {kill.TotalMilliseconds:N0} ms");

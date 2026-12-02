@@ -134,6 +134,7 @@ public sealed class DashboardViewModelTests
 
         Assert.Equal("Attacking", vm.HuntingStatusText);
         Assert.Equal("3", vm.KillCountText);
+        Assert.Null(vm.KillDetailText); // No probable kills or lost targets: the detail line collapses.
         Assert.Equal("1:15", vm.RuntimeDurationText);
         Assert.Equal("Orc #7 · Attack", vm.CurrentTargetText); // The hunt's target replaces the advisory one.
         Assert.Equal("Target in attack range.", vm.HuntingReasonText);
@@ -143,6 +144,29 @@ public sealed class DashboardViewModelTests
 
         _hunting.Publish(_hunting.Current with { State = HuntingState.Error, ErrorKind = HuntingErrorKind.PlayerDead, Reason = "The player died." });
         Assert.Equal("Error (PlayerDead): The player died.", vm.HuntingStatusText);
+    }
+
+    [Fact]
+    public void KillCounter_ShowsConfirmedKills_WithProbableAndLostSeparately()
+    {
+        using var vm = Create();
+        var started = _time.Now;
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _hunting.Publish(HuntingSnapshot.Initial with
+        {
+            Sequence = 1,
+            State = HuntingState.Searching,
+            Statistics = new HuntingStatistics(started, 12, 20, TimeSpan.Zero, started, ProbableKills: 3, TargetsLost: 2),
+        });
+
+        Assert.Equal("12", vm.KillCountText); // Confirmed only.
+        Assert.Equal("+3 probable (≈15 estimated) · 2 lost", vm.KillDetailText);
+        Assert.Contains(nameof(DashboardViewModel.KillDetailText), changed);
+
+        _hunting.Publish(_hunting.Current with { Statistics = _hunting.Current.Statistics with { ProbableKills = 0 } });
+        Assert.Equal("2 lost", vm.KillDetailText);
     }
 
     [Fact]

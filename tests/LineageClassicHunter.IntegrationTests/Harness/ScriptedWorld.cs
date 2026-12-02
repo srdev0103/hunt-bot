@@ -50,11 +50,17 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
     /// <summary>False hides monster HP from the application (like a visual-only track or a memory table without HP).</summary>
     public bool ReportMonsterHp { get; set; } = true;
 
+    /// <summary>True removes a monster from the world the moment it dies (like clients that drop dead objects at once).</summary>
+    public bool RemoveDeadMonsters { get; set; }
+
     public int Hits { get; private set; }
 
     public int Moves { get; private set; }
 
     public int Heals { get; private set; }
+
+    /// <summary>Monsters removed because they died (only with <see cref="RemoveDeadMonsters"/>).</summary>
+    public int Kills { get; private set; }
 
     public bool Available
     {
@@ -88,6 +94,15 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
         for (var i = 1; i <= count; i++)
         {
             AddMonster(10_000 + i, "Orc", (random.NextDouble() * 2 - 1) * radius, (random.NextDouble() * 2 - 1) * radius);
+        }
+    }
+
+    /// <summary>Removes a monster at once (despawn, or it walked out of the client's object list).</summary>
+    public void RemoveMonster(long id)
+    {
+        lock (_sync)
+        {
+            _monsters.Remove(id);
         }
     }
 
@@ -145,7 +160,17 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
                 .FirstOrDefault();
             if (hit is not null)
             {
-                _monsters[hit.Id] = hit with { HpRatio = Math.Round(hit.HpRatio - DamagePerHit, 3) };
+                var damaged = hit with { HpRatio = Math.Round(hit.HpRatio - DamagePerHit, 3) };
+                if (RemoveDeadMonsters && damaged.HpRatio <= 0)
+                {
+                    _monsters.Remove(hit.Id);
+                    Kills++;
+                }
+                else
+                {
+                    _monsters[hit.Id] = damaged;
+                }
+
                 Hits++;
                 return;
             }

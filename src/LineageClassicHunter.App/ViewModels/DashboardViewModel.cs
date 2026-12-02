@@ -304,7 +304,15 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string KillCountText => _huntingSnapshot.Statistics.StartedAt is null
         ? NotAvailableText
-        : _huntingSnapshot.Statistics.Kills.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        : _huntingSnapshot.Statistics.ConfirmedKills.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Probable kills (with the estimated total) and lost targets, shown next to the confirmed kill count;
+    /// <c>null</c> when there are none, so the line collapses.
+    /// </summary>
+    public string? KillDetailText => _huntingSnapshot.Statistics is { StartedAt: not null } s && (s.ProbableKills > 0 || s.TargetsLost > 0)
+        ? GameStatusFormatter.FormatKillDetail(s)
+        : null;
 
     public string RuntimeDurationText => _huntingSnapshot.Statistics.StartedAt is null
         ? NotAvailableText
@@ -404,6 +412,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CurrentTargetText));
             OnPropertyChanged(nameof(DecisionDetailText));
             OnPropertyChanged(nameof(KillCountText));
+            OnPropertyChanged(nameof(KillDetailText));
             OnPropertyChanged(nameof(RuntimeDurationText));
             StartCommand.RaiseCanExecuteChanged();
             PauseCommand.RaiseCanExecuteChanged();

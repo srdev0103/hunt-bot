@@ -35,14 +35,34 @@ public enum HuntingCommandKind
 public sealed record HuntingCommand(HuntingCommandKind Kind, DecisionAction Action, TrackedMonster? Target, string Reason, DateTimeOffset IssuedAt);
 
 /// <summary>Statistics of the current or last hunting session.</summary>
+/// <remarks>
+/// Every engagement that ends because the engaged target died or disappeared is counted in exactly one of
+/// <see cref="ConfirmedKills"/>, <see cref="ProbableKills"/> or <see cref="TargetsLost"/>. A target that is switched away
+/// from or abandoned while still alive and tracked is in none of them.
+/// </remarks>
 /// <param name="StartedAt">When the session was started.</param>
-/// <param name="Kills">Targets killed.</param>
+/// <param name="ConfirmedKills">Targets confirmed dead while being attacked (seen dead, or with HP 0).</param>
 /// <param name="TargetsAcquired">Targets engaged.</param>
 /// <param name="AccumulatedActiveTime">Active time of completed stretches (not counting pauses or errors).</param>
 /// <param name="ActiveSince">Start of the current active stretch, if active now.</param>
-public sealed record HuntingStatistics(DateTimeOffset? StartedAt, int Kills, int TargetsAcquired, TimeSpan AccumulatedActiveTime, DateTimeOffset? ActiveSince)
+/// <param name="ProbableKills">
+/// Targets that vanished while being attacked, with the game state available and no contrary HP evidence (last known HP
+/// unknown or low). Likely killed but not confirmed; never included in <see cref="ConfirmedKills"/>.
+/// </param>
+/// <param name="TargetsLost">Targets that disappeared without sufficient evidence of death.</param>
+public sealed record HuntingStatistics(
+    DateTimeOffset? StartedAt,
+    int ConfirmedKills,
+    int TargetsAcquired,
+    TimeSpan AccumulatedActiveTime,
+    DateTimeOffset? ActiveSince,
+    int ProbableKills = 0,
+    int TargetsLost = 0)
 {
     public static HuntingStatistics Empty { get; } = new(null, 0, 0, TimeSpan.Zero, null);
+
+    /// <summary>Confirmed plus probable kills: an estimate shown separately, never stored or counted as confirmed.</summary>
+    public int EstimatedKills => ConfirmedKills + ProbableKills;
 
     /// <summary>Total active hunting time at <paramref name="now"/>.</summary>
     public TimeSpan ActiveTimeAt(DateTimeOffset now) =>

@@ -104,8 +104,14 @@
                            ToolTip="{Binding DecisionDetailText}" AutomationProperties.Name="Current target" />
 
                 <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource LabelText}" Text="Kills" />
-                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding KillCountText}"
-                           AutomationProperties.Name="Kills" />
+                <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource ValueText}" Text="{Binding KillCountText}"
+                               ToolTip="Confirmed kills: monsters seen dead while being attacked."
+                               AutomationProperties.Name="Kills" />
+                    <TextBlock Style="{StaticResource HintText}" Text="{Binding KillDetailText}" Margin="8,0,0,0" VerticalAlignment="Center"
+                               ToolTip="Probable: vanished while being attacked, not confirmed dead. Lost: disappeared without evidence of death."
+                               AutomationProperties.Name="Kill details" />
+                </StackPanel>
 
                 <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource LabelText}" Text="Runtime" />
                 <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource ValueText}" Text="{Binding RuntimeDurationText}"
