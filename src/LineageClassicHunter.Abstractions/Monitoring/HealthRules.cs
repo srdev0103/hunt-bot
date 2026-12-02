@@ -86,6 +86,8 @@ public static class HealthRules
             ? HealthLevel.Inactive
             : state.Status switch
             {
+                // Usable, but memory and screen disagree: a memory offset is probably wrong.
+                GameStateStatus.Ready when state.Verification.Overall == VerificationStatus.Mismatch => HealthLevel.Warning,
                 GameStateStatus.Ready => HealthLevel.Good,
                 GameStateStatus.Partial => HealthLevel.Warning,
                 _ => HealthLevel.Inactive,

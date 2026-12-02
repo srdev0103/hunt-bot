@@ -157,7 +157,9 @@ internal sealed partial class HuntingStatisticsMonitor : IHuntingStatisticsMonit
     {
         lock (_sync)
         {
-            if (_session is null || _session.EndedAt is not null)
+            // A record can arrive just after the session it belongs to was stopped (events run on other threads):
+            // one timestamped before the end still counts, and the session's history entry is refreshed.
+            if (_session is null || record.Timestamp < _session.StartedAt || (_session.EndedAt is { } ended && record.Timestamp > ended))
             {
                 return;
             }
@@ -195,6 +197,11 @@ internal sealed partial class HuntingStatisticsMonitor : IHuntingStatisticsMonit
                 case ActivityKind.ErrorRecovered:
                     _session.Recoveries++;
                     break;
+            }
+
+            if (_session.EndedAt is { } end && _history.Count > 0 && _history[^1].StartedAt == _session.StartedAt)
+            {
+                _history[^1] = _session.Report(_hunting.Current.Statistics, end);
             }
         }
 

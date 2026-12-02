@@ -46,6 +46,12 @@ public enum ActivityKind
 
     /// <summary>Game data became unavailable.</summary>
     GameDisconnected,
+
+    /// <summary>Visual verification found memory and screen persistently disagreeing (e.g. a wrong memory offset).</summary>
+    VerificationMismatch,
+
+    /// <summary>Memory and screen agree again after a mismatch.</summary>
+    VerificationRestored,
 }
 
 /// <summary>One hunting-domain activity (Module 10).</summary>

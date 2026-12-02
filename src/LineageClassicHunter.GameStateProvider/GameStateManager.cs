@@ -1,6 +1,8 @@
 using LineageClassicHunter.Abstractions.GameState;
+using LineageClassicHunter.GameStateProvider.Configuration;
 using LineageClassicHunter.GameStateProvider.Processing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using GameStateModel = LineageClassicHunter.Abstractions.GameState.GameState;
 
@@ -18,9 +20,14 @@ internal sealed partial class GameStateManager : IGameStateProvider
     private readonly ILogger<GameStateManager> _logger;
     private readonly Lock _sync = new();
     private readonly HashSet<string> _failingProviders = new(StringComparer.Ordinal);
+    private readonly VisualStateVerifier _verifier;
     private GameStateModel _current = GameStateModel.Initial;
 
-    public GameStateManager(IEnumerable<IGameStateDataProvider> providers, TimeProvider timeProvider, ILogger<GameStateManager> logger)
+    public GameStateManager(
+        IEnumerable<IGameStateDataProvider> providers,
+        TimeProvider timeProvider,
+        ILogger<GameStateManager> logger,
+        IOptions<GameStateSettings>? settings = null)
     {
         ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -29,6 +36,7 @@ internal sealed partial class GameStateManager : IGameStateProvider
         _providers = [.. providers.OrderByDescending(p => p.Priority).ThenBy(p => p.Name, StringComparer.Ordinal)];
         _timeProvider = timeProvider;
         _logger = logger;
+        _verifier = new VisualStateVerifier(settings?.Value.VisualVerification ?? new VisualVerificationSettings());
     }
 
     /// <summary>Registered providers, highest priority first.</summary>
@@ -71,7 +79,13 @@ internal sealed partial class GameStateManager : IGameStateProvider
     private GameStateModel Build(GameStateModel previous)
     {
         var inputs = _providers.Select(p => (Collect(p), p.Priority)).ToArray();
+
+        // Visual verification compares the providers' own values, before they are merged (independent sources only).
+        var verificationIssues = new List<StateValidationIssue>();
+        var verification = _verifier.Verify(inputs, verificationIssues);
+
         var merged = GameStateMerger.Merge(inputs);
+        merged.Issues.AddRange(verificationIssues);
         var (player, monsters) = GameStateValidator.Validate(merged.Player, merged.Monsters, merged.Issues);
         var status = GameStateValidator.DetermineStatus(merged.AnyAvailable, merged.Client, player, merged.Issues);
 
@@ -83,6 +97,7 @@ internal sealed partial class GameStateManager : IGameStateProvider
         return new GameStateModel(previous.Sequence, previous.Timestamp, status, merged.Client, player, monsters, merged.Issues, merged.Providers)
         {
             ValueSources = sources,
+            Verification = verification,
         };
     }
 

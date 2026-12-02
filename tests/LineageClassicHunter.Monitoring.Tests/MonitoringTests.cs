@@ -180,6 +180,21 @@ public sealed class HuntingActivityObserverTests
     }
 
     [Fact]
+    public void VerificationEnteringAndLeavingAMismatch_IsRecordedOnce()
+    {
+        var verified = new VisualVerification(new FactVerification(VerificationStatus.Verified, "memory 80% vs screen 79%"), FactVerification.NotPossible, FactVerification.NotPossible);
+        var mismatch = verified with { Hp = new FactVerification(VerificationStatus.Mismatch, "memory 95% vs screen 30%") };
+
+        var entered = HuntingActivityObserver.DescribeVerification(verified, mismatch, T0);
+        Assert.Equal((ActivityKind.VerificationMismatch, ActivityLevel.Warning), (entered!.Kind, entered.Level));
+        Assert.Contains("HP: memory 95% vs screen 30%", entered.Message, StringComparison.Ordinal);
+
+        Assert.Null(HuntingActivityObserver.DescribeVerification(mismatch, mismatch, T0)); // Still mismatching: once.
+        Assert.Equal(ActivityKind.VerificationRestored, HuntingActivityObserver.DescribeVerification(mismatch, verified, T0)!.Kind);
+        Assert.Null(HuntingActivityObserver.DescribeVerification(VisualVerification.NotPossible, verified, T0));
+    }
+
+    [Fact]
     public void ObservesTheModulesWhileStarted_AndReportsGameConnection()
     {
         var activity = new RecordingActivityLogger();
@@ -325,6 +340,31 @@ public sealed class HuntingStatisticsMonitorTests
 
         StartSession(T0.AddHours(1));
         Assert.Equal((0, 0), (monitor.Current.ConfirmedKills, monitor.Current.HealingUses));
+    }
+
+    [Fact]
+    public void ARecordArrivingJustAfterStop_StillCountsForTheSessionItHappenedIn()
+    {
+        using var monitor = Create();
+        StartSession(T0);
+        _hunting.Publish(Snapshot(HuntingState.Stopped, Stats(T0, active: TimeSpan.FromMinutes(1))), Move(HuntingState.Searching, HuntingState.Stopped, T0.AddSeconds(60)));
+        Assert.Equal(0, Assert.Single(monitor.History).HealingUses);
+
+        Activity(ActivityKind.HealingUsed, 59);  // Happened before the stop, delivered after it.
+        Activity(ActivityKind.HealingUsed, 61);  // After the stop: not this session's.
+
+        Assert.Equal(1, Assert.Single(monitor.History).HealingUses);
+    }
+
+    [Fact]
+    public void ALateRecordFromThePreviousSession_DoesNotCountInTheNewOne()
+    {
+        using var monitor = Create();
+        StartSession(T0.AddMinutes(10));
+
+        Activity(ActivityKind.HealingUsed, 30); // T0 + 30 s: before this session started.
+
+        Assert.Equal(0, monitor.Current.HealingUses);
     }
 
     [Fact]

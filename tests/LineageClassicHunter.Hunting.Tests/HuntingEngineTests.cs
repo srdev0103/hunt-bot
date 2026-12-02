@@ -422,6 +422,24 @@ public sealed class HuntingEngineTests
         Assert.Equal(HuntingState.Searching, engine.Current.State);
     }
 
+    [Fact]
+    public void IssuedCommands_CarryTheSequenceOfTheSnapshotThatIssuedThem()
+    {
+        using var engine = Create();
+        _tracker.Set(Monsters.Orc());
+        _decisions.Always(DecisionAction.Attack, Monsters.Orc());
+        engine.Start();
+        engine.Tick();
+        var attack = _commands[^1];
+        Assert.Equal(engine.Current.Sequence, attack.Sequence);
+
+        engine.Pause();
+        var halt = _commands[^1];
+        Assert.Equal(HuntingCommandKind.Halt, halt.Kind);
+        Assert.True(halt.Sequence > attack.Sequence);
+        Assert.Same(halt, engine.Current.LastCommand);
+    }
+
     // ---------------- Kill statistics: confirmed / probable / lost ----------------
 
     private (int Confirmed, int Probable, int Lost) Counts(HuntingEngine engine) =>

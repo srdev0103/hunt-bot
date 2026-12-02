@@ -36,6 +36,16 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
+    public void AReadyGameState_WithAVerificationMismatch_NeedsAttention()
+    {
+        var mismatch = new VisualVerification(new FactVerification(VerificationStatus.Mismatch, "memory 95% vs screen 30%"), FactVerification.NotPossible, FactVerification.NotPossible);
+        var ready = GameState.Initial with { Sequence = 1, Status = GameStateStatus.Ready };
+
+        Assert.Equal(HealthLevel.Good, HealthRules.Of(ready));
+        Assert.Equal(HealthLevel.Warning, HealthRules.Of(ready with { Verification = mismatch }));
+    }
+
+    [Fact]
     public void Rules_RejectNull() =>
         Assert.Throws<ArgumentNullException>(() => HealthRules.Of((GameProcessSnapshot)null!));
 }

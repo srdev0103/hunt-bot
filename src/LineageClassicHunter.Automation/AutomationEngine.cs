@@ -55,6 +55,9 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
     private bool _subscribed;
     private bool _disposed;
 
+    // The newest hunting command sequence accepted (or halted at): older commands arriving late are ignored (D64).
+    private long _commandSequence;
+
     public AutomationEngine(
         IHuntingEngine hunting,
         IInputController input,
@@ -169,6 +172,8 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
     /// <summary>Cancels any input in progress and drops the current command.</summary>
     public void Halt(string reason)
     {
+        // Every command issued up to now is superseded: a late Execute from before the Pause/Stop must not revive input.
+        var huntingSequence = _hunting.Current.Sequence;
         AutomationChangedEventArgs? change;
         lock (_sync)
         {
@@ -177,6 +182,7 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
                 return;
             }
 
+            _commandSequence = Math.Max(_commandSequence, huntingSequence);
             _commandCancellation.Cancel();
             _commandCancellation.Dispose();
             _commandCancellation = new CancellationTokenSource();
@@ -368,6 +374,17 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
             if (_disposed)
             {
                 return;
+            }
+
+            // Events are raised after the Hunting Engine's lock is released, so they can arrive out of order.
+            if (e.Command.Sequence > 0)
+            {
+                if (e.Command.Sequence <= _commandSequence)
+                {
+                    return; // Older than a command (or a halt) already applied.
+                }
+
+                _commandSequence = e.Command.Sequence;
             }
 
             // A new command supersedes the old one immediately, cancelling any input in progress.

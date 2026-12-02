@@ -478,9 +478,11 @@ internal sealed partial class HuntingEngine : IHuntingEngine, IDisposable
             return null;
         }
 
-        var next = new HuntingSnapshot(from.Sequence + 1, draft.Now, draft.State, draft.ResumeState, draft.Target, lastCommand, draft.Reason, draft.ErrorKind, draft.Statistics);
+        // A new command carries the sequence of the snapshot that issues it, so consumers can discard late, older ones.
+        var command = draft.Command is { } issued ? issued with { Sequence = from.Sequence + 1 } : null;
+        var next = new HuntingSnapshot(from.Sequence + 1, draft.Now, draft.State, draft.ResumeState, draft.Target, command ?? from.LastCommand, draft.Reason, draft.ErrorKind, draft.Statistics);
         _current = next;
-        return new Published(from, next, draft.Transitions, draft.Command);
+        return new Published(from, next, draft.Transitions, command);
     }
 
     private void Publish(Published? published)

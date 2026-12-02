@@ -295,8 +295,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     /// <summary>Supplementary screen analysis (HP/MP bars, death indicator): its reading, or why there is none.</summary>
     public string ScreenAnalysisText => GameStatusFormatter.FormatScreenAnalysis(GameState);
 
-    public StatusTone ScreenAnalysisTone => GameState.Providers.FirstOrDefault(p => p.Kind == GameDataSourceKind.ScreenAnalysis) is { IsAvailable: true }
-        ? StatusTone.Good
+    public StatusTone ScreenAnalysisTone =>
+        GameState.Verification.Overall == VerificationStatus.Mismatch ? StatusTone.Warning
+        : GameState.Providers.FirstOrDefault(p => p.Kind == GameDataSourceKind.ScreenAnalysis) is { IsAvailable: true } ? StatusTone.Good
         : StatusTone.Inactive;
 
     public StatusTone GameStateTone => StatusTones.Of(GameState);

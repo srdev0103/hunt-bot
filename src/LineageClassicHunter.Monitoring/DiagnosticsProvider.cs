@@ -138,6 +138,8 @@ internal sealed class DiagnosticsProvider(
             : $"{m.Status}{(m.Detail is null ? string.Empty : ": " + m.Detail)}"));
         entries.Add(new("Game state", string.Create(CultureInfo.InvariantCulture, $"{s.Status}, {s.Issues.Count} issue(s)")));
         entries.AddRange(s.Issues.Take(RecentErrors).Select(i => new DiagnosticEntry("  Issue", $"{i.Severity}: {i.Subject}: {i.Message}")));
+        entries.Add(new("Visual verification", string.Join(", ", new[] { ("HP", s.Verification.Hp), ("MP", s.Verification.Mp), ("Alive", s.Verification.Alive) }
+            .Select(f => $"{f.Item1} {f.Item2.Status}{(f.Item2.Detail is null ? string.Empty : $" ({f.Item2.Detail})")}"))));
         entries.Add(new("Providers", s.Providers.Count == 0 ? "-" : string.Join(", ", s.Providers.Select(pr => $"{pr.Name} ({(pr.IsAvailable ? "available" : "unavailable")})"))));
         var h = hunting.Current;
         entries.Add(new("Hunting", h.State == HuntingState.Error ? $"Error ({h.ErrorKind}): {h.Reason}" : $"{h.State}: {h.Reason}"));
@@ -238,6 +240,11 @@ internal sealed class DiagnosticsProvider(
         if (memory.Current.Status == MemoryInspectionStatus.AccessDenied)
         {
             hints.Add(new("Memory access denied", "Windows refused read access to the game process. This is reported, never circumvented."));
+        }
+
+        if (gameState.Current.Verification.Overall == VerificationStatus.Mismatch)
+        {
+            hints.Add(new("Memory/screen mismatch", "Memory and screen disagree persistently: a memory offset has probably changed (e.g. after a game update)."));
         }
 
         if (memory.Current is { Status: MemoryInspectionStatus.Attached } m && m.ValidFieldCount < m.Fields.Count)

@@ -32,7 +32,16 @@ public enum HuntingCommandKind
 }
 
 /// <summary>An instruction for the Automation Engine (Phase 8), which executes it.</summary>
-public sealed record HuntingCommand(HuntingCommandKind Kind, DecisionAction Action, TrackedMonster? Target, string Reason, DateTimeOffset IssuedAt);
+/// <param name="Kind">Execute or Halt.</param>
+/// <param name="Action">The action to execute.</param>
+/// <param name="Target">The target, for Attack and Approach.</param>
+/// <param name="Reason">Why.</param>
+/// <param name="IssuedAt">When it was issued.</param>
+/// <param name="Sequence">
+/// The <see cref="HuntingSnapshot.Sequence"/> that issued it (0 = unknown). Events are raised after the engine's lock is
+/// released, so they can arrive out of order; a consumer ignores a command older than one it already has (D64).
+/// </param>
+public sealed record HuntingCommand(HuntingCommandKind Kind, DecisionAction Action, TrackedMonster? Target, string Reason, DateTimeOffset IssuedAt, long Sequence = 0);
 
 /// <summary>Statistics of the current or last hunting session.</summary>
 /// <remarks>

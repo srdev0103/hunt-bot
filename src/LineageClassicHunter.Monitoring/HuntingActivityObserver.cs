@@ -190,6 +190,27 @@ internal sealed partial class HuntingActivityObserver : IDisposable
         }
     }
 
+    /// <summary>A record when visual verification enters or leaves a mismatch; otherwise null.</summary>
+    internal static ActivityRecord? DescribeVerification(VisualVerification previous, VisualVerification current, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(current);
+        var was = previous.Overall == VerificationStatus.Mismatch;
+        var isNow = current.Overall == VerificationStatus.Mismatch;
+        if (isNow && !was)
+        {
+            var facts = new[] { ("HP", current.Hp), ("MP", current.Mp), ("alive", current.Alive) }
+                .Where(f => f.Item2.Status == VerificationStatus.Mismatch)
+                .Select(f => $"{f.Item1}: {f.Item2.Detail}");
+            return new ActivityRecord(now, ActivityKind.VerificationMismatch, ActivityLevel.Warning,
+                $"Memory and screen disagree ({string.Join("; ", facts)}); a memory offset may be wrong.");
+        }
+
+        return was && !isNow
+            ? new ActivityRecord(now, ActivityKind.VerificationRestored, ActivityLevel.Information, "Memory and screen agree again.")
+            : null;
+    }
+
     private static ActivityRecord Target(DateTimeOffset now, ActivityKind kind, ActivityLevel level, TrackedMonster? target, string message) =>
         new(now, kind, level, message, target?.TrackId, target?.Name);
 
@@ -222,7 +243,8 @@ internal sealed partial class HuntingActivityObserver : IDisposable
                 }
             }
 
-            return record is null ? [] : [record];
+            var verification = DescribeVerification(e.Previous.Verification, e.Current.Verification, _timeProvider.GetUtcNow());
+            return new[] { record, verification }.OfType<ActivityRecord>().ToArray();
         });
 
     /// <summary>Records the activities; a failure here must never disturb the module that raised the event.</summary>

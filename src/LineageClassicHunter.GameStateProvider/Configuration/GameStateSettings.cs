@@ -28,7 +28,22 @@ public sealed class GameStateSettings
     /// <summary>Seed for the simulated monster layout (Simulation only); the same seed gives the same world.</summary>
     public int SimulationSeed { get; set; } = 1;
 
+    /// <summary>Visual state verification: memory values compared with the screen's.</summary>
+    public VisualVerificationSettings VisualVerification { get; set; } = new();
+
     public TimeSpan PollingInterval => TimeSpan.FromMilliseconds(PollingIntervalMilliseconds);
+}
+
+/// <summary>Settings of the visual state verification (<c>GameState:VisualVerification</c>).</summary>
+public sealed class VisualVerificationSettings
+{
+    /// <summary>Largest HP/MP ratio difference (0–1) that still counts as agreement (bars are read in whole percent).</summary>
+    public double RatioTolerance { get; set; } = 0.10;
+
+    /// <summary>
+    /// Consecutive disagreeing refreshes before a mismatch is reported (ignores the bar animating behind a value change).
+    /// </summary>
+    public int ConsecutiveMismatches { get; set; } = 5;
 }
 
 /// <summary>Validates <see cref="GameStateSettings"/>.</summary>
@@ -54,6 +69,16 @@ public sealed class GameStateSettingsValidator : IValidateOptions<GameStateSetti
         if (options.SimulatedMonsterCount is < 0 or > 200)
         {
             failures.Add($"{section}:{nameof(options.SimulatedMonsterCount)} must be between 0 and 200.");
+        }
+
+        if (options.VisualVerification.RatioTolerance is < 0 or > 1)
+        {
+            failures.Add($"{section}:VisualVerification:RatioTolerance must be between 0 and 1.");
+        }
+
+        if (options.VisualVerification.ConsecutiveMismatches is < 1 or > 1000)
+        {
+            failures.Add($"{section}:VisualVerification:ConsecutiveMismatches must be between 1 and 1000.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

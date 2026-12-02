@@ -239,6 +239,38 @@ public sealed class AutomationEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task ALateOlderExecuteCommand_AfterAHalt_IsIgnored_SoNoInputIsSent()
+    {
+        var engine = Create();
+        _hunting.Issue(HuntingCommandKind.Halt, DecisionAction.Wait, sequence: 6); // Pause, committed after...
+        _hunting.Issue(HuntingCommandKind.Execute, DecisionAction.Attack, Monsters.At(101, 100), sequence: 5); // ...this tick, delivered late.
+
+        await engine.TickAsync(Ct);
+
+        Assert.Empty(_input.Clicks);
+        Assert.Equal(AutomationStatus.Halted, engine.Current.Status);
+        Assert.Null(engine.Current.Command);
+
+        _hunting.Issue(HuntingCommandKind.Execute, DecisionAction.Attack, Monsters.At(101, 100), sequence: 7); // After Resume: newer.
+        await engine.TickAsync(Ct);
+        Assert.Single(_input.Clicks);
+    }
+
+    [Fact]
+    public async Task ADirectHalt_AlsoSupersedesEveryCommandIssuedBeforeIt()
+    {
+        var engine = Create();
+        _hunting.Current = HuntingSnapshot.Initial with { Sequence = 9 }; // The engine is already at sequence 9 (paused).
+
+        engine.Halt("Paused.");
+        _hunting.Issue(HuntingCommandKind.Execute, DecisionAction.Attack, Monsters.At(101, 100), sequence: 8); // Late.
+        await engine.TickAsync(Ct);
+
+        Assert.Empty(_input.Clicks);
+        Assert.Equal(AutomationStatus.Halted, engine.Current.Status);
+    }
+
+    [Fact]
     public async Task NewCommand_SupersedesTheOldOneImmediately()
     {
         var engine = Create();

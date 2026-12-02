@@ -153,6 +153,12 @@ colour in HSV (OpenCV ranges: hue 0–179, saturation/value 0–255; a hue range
 }
 ```
 
+**Visual verification.** When both memory and the screen supply HP (or MP), they are compared on every refresh:
+agreement within `GameState:VisualVerification:RatioTolerance` (10 %) is *verified*; a disagreement that lasts
+`ConsecutiveMismatches` refreshes (5) is a *mismatch*: a warning in the game state, an amber game-state dot, an activity
+entry and a diagnostics hint. Memory still wins the merge; the mismatch tells you a memory offset has probably changed
+(for example after a game update). The comparison uses each source's own values, never the merged ones.
+
 Bars become percentages (HP 73 of 100). HP and MaxHp are always taken together from one source, and memory wins when
 it supplies a complete pair, so a percentage is never mixed with memory values. The dashboard shows screen HP as
 "HP 73 % (screen)" and the reading in its *Screen analysis* row. Like detection, it only reads while the game window is
@@ -221,6 +227,7 @@ dotnet run --project src/LineageClassicHunter.App
 | `ScreenAnalysis:Enabled` / `PollingIntervalMilliseconds` / `RequireForegroundWindow` | `true` / `250` / `true` | Screen analysis on/off, interval, foreground-only |
 | `ScreenAnalysis:Bars`                            | `[]`                     | `{ Field (Player.Hp/Player.Mp), Region, Direction, HueMin/Max, SaturationMin/Max, ValueMin/Max, MinLineCoverage }` |
 | `ScreenAnalysis:Indicators`                      | `[]`                     | `{ Name (Player.Dead), Template, Region, Threshold }`  |
+| `GameState:VisualVerification:RatioTolerance` / `ConsecutiveMismatches` | `0.10` / `5` | Memory vs screen: allowed HP/MP ratio difference; refreshes of disagreement before a mismatch |
 | `ScreenProjection`                               | Isometric 64×32          | Shared screen↔world mapping for Detection and Automation (`Mode`, `TileWidth`, `TileHeight`, `PlayerScreenX/Y`, `FootRatio`) |
 | `Tracking:GateDistance` / `MaxMissedFrames`      | `2.0` / `3`              | Association distance / visual track lifetime           |
 | `Tracking:VelocitySmoothing`                     | `0.5`                    | Velocity smoothing factor (0–1]                        |

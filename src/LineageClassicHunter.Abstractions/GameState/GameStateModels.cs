@@ -122,6 +122,45 @@ public sealed record PlayerValueSources(GameDataSourceKind? Hp, GameDataSourceKi
     public static PlayerValueSources None { get; } = new(null, null, null);
 }
 
+/// <summary>Outcome of comparing one fact between independent sources.</summary>
+public enum VerificationStatus
+{
+    /// <summary>Not both sources supply a usable value (nothing to compare).</summary>
+    NotPossible = 0,
+
+    /// <summary>The sources agree (within the tolerance).</summary>
+    Verified,
+
+    /// <summary>The sources have disagreed for several consecutive refreshes.</summary>
+    Mismatch,
+}
+
+/// <summary>Verification of one fact.</summary>
+/// <param name="Status">Outcome.</param>
+/// <param name="Detail">The compared values or why no comparison is possible.</param>
+public sealed record FactVerification(VerificationStatus Status, string? Detail)
+{
+    public static FactVerification NotPossible { get; } = new(VerificationStatus.NotPossible, null);
+}
+
+/// <summary>
+/// Visual state verification (spec 2.1.D): memory values compared with the screen's, from the providers' own (raw)
+/// contributions before they are merged.
+/// </summary>
+/// <param name="Hp">HP ratio, memory vs screen.</param>
+/// <param name="Mp">MP ratio, memory vs screen.</param>
+/// <param name="Alive">Alive (HP above 0) vs the screen (HP bar or death indicator).</param>
+public sealed record VisualVerification(FactVerification Hp, FactVerification Mp, FactVerification Alive)
+{
+    public static VisualVerification NotPossible { get; } = new(FactVerification.NotPossible, FactVerification.NotPossible, FactVerification.NotPossible);
+
+    /// <summary>Mismatch if any fact mismatches; Verified if at least one is verified; otherwise NotPossible.</summary>
+    public VerificationStatus Overall =>
+        new[] { Hp, Mp, Alive }.Any(f => f.Status == VerificationStatus.Mismatch) ? VerificationStatus.Mismatch
+        : new[] { Hp, Mp, Alive }.Any(f => f.Status == VerificationStatus.Verified) ? VerificationStatus.Verified
+        : VerificationStatus.NotPossible;
+}
+
 /// <summary>
 /// The centralized, validated game state. Immutable; a new instance is published whenever content changes.
 /// </summary>
@@ -149,6 +188,9 @@ public sealed record GameState(
     /// <summary>Which kind of provider supplied HP, MP and position (additive; <see cref="PlayerValueSources.None"/> by default).</summary>
     public PlayerValueSources ValueSources { get; init; } = PlayerValueSources.None;
 
+    /// <summary>Memory compared with the screen (additive; <see cref="VisualVerification.NotPossible"/> by default).</summary>
+    public VisualVerification Verification { get; init; } = VisualVerification.NotPossible;
+
     public bool HasErrors => Issues.Any(i => i.Severity == ValidationSeverity.Error);
 
     /// <summary>True when everything except <see cref="Sequence"/> and <see cref="Timestamp"/> is equal.</summary>
@@ -161,7 +203,8 @@ public sealed record GameState(
             && Monsters.SequenceEqual(other.Monsters)
             && Issues.SequenceEqual(other.Issues)
             && Providers.SequenceEqual(other.Providers)
-            && ValueSources == other.ValueSources;
+            && ValueSources == other.ValueSources
+            && Verification == other.Verification;
     }
 
     public bool Equals(GameState? other) =>

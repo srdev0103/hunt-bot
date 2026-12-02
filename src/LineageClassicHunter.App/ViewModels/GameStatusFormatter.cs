@@ -101,9 +101,18 @@ public static class GameStatusFormatter
         ArgumentNullException.ThrowIfNull(state);
 
         var provider = state.Providers.FirstOrDefault(p => p.Kind == GameDataSourceKind.ScreenAnalysis);
-        return provider is null
+        var text = provider is null
             ? (state.Sequence == 0 ? CheckingText : "Not available")
             : provider.Detail ?? (provider.IsAvailable ? "Reading" : "Unavailable");
+        return state.Verification.Overall switch
+        {
+            VerificationStatus.Verified => text + Separator + "memory verified",
+            VerificationStatus.Mismatch => text + Separator + "mismatch with memory: " + string.Join(", ",
+                new[] { ("HP", state.Verification.Hp), ("MP", state.Verification.Mp), ("alive", state.Verification.Alive) }
+                    .Where(f => f.Item2.Status == VerificationStatus.Mismatch)
+                    .Select(f => $"{f.Item1} ({f.Item2.Detail})")),
+            _ => text,
+        };
     }
 
     public static string FormatTracking(TrackingSnapshot tracking)

@@ -221,6 +221,23 @@ public sealed class DashboardViewModelTests
     }
 
     [Fact]
+    public void ScreenAnalysisRow_ShowsTheVisualVerification()
+    {
+        using var vm = Create();
+        var screen = new ProviderStatus("Screen analysis", GameDataSourceKind.ScreenAnalysis, true, "HP 30 %");
+        var verified = new VisualVerification(new FactVerification(VerificationStatus.Verified, "memory 31% vs screen 30%"), FactVerification.NotPossible, FactVerification.NotPossible);
+
+        _gameState.Publish(GameState.Initial with { Status = GameStateStatus.Ready, Providers = [screen], Verification = verified });
+        Assert.Equal("HP 30 % · memory verified", vm.ScreenAnalysisText);
+        Assert.Equal(StatusTone.Good, vm.ScreenAnalysisTone);
+
+        _gameState.Publish(_gameState.Current with { Verification = verified with { Hp = new FactVerification(VerificationStatus.Mismatch, "memory 95% vs screen 30%") } });
+        Assert.Equal("HP 30 % · mismatch with memory: HP (memory 95% vs screen 30%)", vm.ScreenAnalysisText);
+        Assert.Equal(StatusTone.Warning, vm.ScreenAnalysisTone);
+        Assert.Equal(StatusTone.Warning, vm.GameStateTone); // Ready, but a memory offset is probably wrong.
+    }
+
+    [Fact]
     public void DiagnosticsButton_OpensTheDiagnosticsWindow()
     {
         using var vm = Create();

@@ -41,6 +41,7 @@ internal sealed unsafe class GameMemoryImage : IDisposable
     private readonly Dictionary<long, int> _slotOf = [];
     private byte* _base;
     private bool _playerPointerBroken;
+    private int? _wrongHp;
 
     public GameMemoryImage(ScriptedWorld world, bool includeMonsters, bool includeHp = true)
     {
@@ -141,6 +142,20 @@ internal sealed unsafe class GameMemoryImage : IDisposable
         return settings;
     }
 
+    /// <summary>
+    /// Simulates a wrong HP offset: memory reports <paramref name="hp"/> instead of the world's HP (null restores it).
+    /// The values stay plausible, so only a comparison with another source (the screen) can notice.
+    /// </summary>
+    public void SimulateWrongHpOffset(int? hp)
+    {
+        lock (_sync)
+        {
+            _wrongHp = hp;
+        }
+
+        Publish();
+    }
+
     /// <summary>Simulates a game update that breaks the player pointer: every player field becomes unreadable.</summary>
     public void BreakPlayerPointer()
     {
@@ -184,7 +199,7 @@ internal sealed unsafe class GameMemoryImage : IDisposable
                 return;
             }
 
-            Write(PlayerOffset + 0x0, world.Hp);
+            Write(PlayerOffset + 0x0, _wrongHp ?? world.Hp);
             Write(PlayerOffset + 0x4, ScriptedWorld.MaxHp);
             Write(PlayerOffset + 0x8, 100);
             Write(PlayerOffset + 0xC, 100);

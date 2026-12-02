@@ -22,7 +22,7 @@ internal sealed class ManualTimeProvider : TimeProvider
 
 internal sealed class FakeHuntingEngine : IHuntingEngine
 {
-    public HuntingSnapshot Current { get; } = HuntingSnapshot.Initial;
+    public HuntingSnapshot Current { get; set; } = HuntingSnapshot.Initial;
 
     public List<string> Calls { get; } = [];
 
@@ -36,8 +36,8 @@ internal sealed class FakeHuntingEngine : IHuntingEngine
 
     public bool HasCommandSubscribers => CommandIssued is not null;
 
-    public void Issue(HuntingCommandKind kind, DecisionAction action, TrackedMonster? target = null) =>
-        CommandIssued?.Invoke(this, new HuntingCommandEventArgs(new HuntingCommand(kind, action, target, $"{kind} {action}", DateTimeOffset.UnixEpoch)));
+    public void Issue(HuntingCommandKind kind, DecisionAction action, TrackedMonster? target = null, long sequence = 0) =>
+        CommandIssued?.Invoke(this, new HuntingCommandEventArgs(new HuntingCommand(kind, action, target, $"{kind} {action}", DateTimeOffset.UnixEpoch, sequence)));
 
     public HuntingCommandResult Start()
     {

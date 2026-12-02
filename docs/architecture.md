@@ -126,6 +126,13 @@ SimulatedGameDataProvider (only when DataSource = Simulation) ──────
   plausible pair (max > 0, value ≥ 0); a provider skipped for an incomplete pair is reported as a warning.
   `GameState.ValueSources` records which kind of provider supplied HP, MP and position (cleared when validation
   removes the value), so the UI can show screen percentages as such.
+- **Visual verification** (C8, D63): `GameStateManager.Build` is collect → **verify** → merge → validate.
+  `VisualStateVerifier` receives the providers' raw contributions (never the merged or validated state), takes per kind
+  (Memory, ScreenAnalysis) the highest-priority complete, plausible pair, and compares the HP ratio, MP ratio (within
+  `RatioTolerance`) and alive. A disagreement becomes a **Mismatch** only after `ConsecutiveMismatches` refreshes (until
+  then the fact keeps its status), adds a Warning issue (`Verification.Player.Hp`, …) and is exposed as
+  `GameState.Verification`; it never changes the merged values. Module 10 records entering/leaving a mismatch, the
+  health rules show a Ready state with a mismatch as Warning, and the diagnostic report adds a hint.
 - **Merge**: for each value, the *available* provider with the highest priority that supplies it wins; lower-priority
   providers fill gaps. Memory outranks screen analysis (the spec makes OpenCV supplementary).
 - **Memory mapping by convention**: memory fields named `Player.Hp`, `Player.MaxHp`, `Player.Mp`, `Player.MaxMp`,
@@ -412,6 +419,8 @@ Every ILogger warning/error (any module) ──► ErrorCollectingSink (IErrorLo
   "input blocked" line are Debug; the activity records are the user-facing Information/Warning lines.
 - **Statistics** use the Hunting Engine's counts and active time unchanged; time to kill, paused time, abandoned
   targets, healing/rest presses and recoveries come from activity records, errors per cause from the engine's transitions.
+  Records count by their timestamp: one delivered just after Stop but timestamped before it still counts for that
+  session (its history entry is refreshed); one from before a session started does not count in it.
 - **Lifecycle**: order 100, the lowest, so Module 10 starts first and shuts down last (it records the hunt being
   stopped during shutdown).
 
@@ -467,7 +476,9 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 - Services raise events on any thread; the dashboard marshals them with `IUiDispatcher.Post` (non-blocking).
 - Services publish change events *after* releasing their lock (so a subscriber can never deadlock them), which means two
   events can arrive out of order. View models therefore ignore a snapshot whose `Sequence` is not newer than the one
-  they show (hunting, automation, game state, tracking, decision; D61).
+  they show (hunting, automation, game state, tracking, decision; D61). The Automation Engine does the same for
+  hunting commands: each `HuntingCommand` carries the issuing snapshot's `Sequence`, a command not newer than the last
+  one applied is ignored, and a direct Halt (Pause/Stop) raises that bar to the engine's current sequence (D64).
 - Library code uses `ConfigureAwait(false)`.
 
 ## Decision log
@@ -536,3 +547,5 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D60 | Correction C6 (approved, decisions F/G): Module 10 part 2. `IPerformanceSource` implemented by every module's lifecycle class (pull model) with `PollingWorker.Metrics` / `OperationRecorder` in Hosting; `IPerformanceMonitor`, `IRuntimeStatusMonitor` and `IDiagnosticsProvider` in Monitoring; the health classification moved from the App's `StatusTones` into `HealthRules` (Abstractions) so the dashboard and the runtime status share one definition; a modeless Diagnostics window | Completes Module 10 (performance monitoring, runtime status, diagnostic information). `HealthRules` live in Abstractions rather than inside the Monitoring module because both the UI and Module 10 need them and modules expose no public implementation types |
 | D61 | View models ignore out-of-order snapshots by `Sequence` (dashboard and game-instance selector) | Found by C6's repeated full-suite runs: a hunting tick committed just before Stop could deliver its "Searching" event after Stop's "Stopped", leaving the selection locked and the dashboard showing a running hunt. Publishing under the services' locks would risk deadlocks with subscribers, so consumers discard stale snapshots instead |
 | D62 | Correction C7 (approved, decisions H/I/P): Screen Analysis Data Provider in the Detection project (bars as percentages on a 0–100 scale, `Player.Dead` indicator, own worker, priority 50); the merge takes HP/MaxHp and MP/MaxMp as complete, plausible pairs from one provider; additive `GameState.ValueSources` | Spec 2.1.D / 5.1: OpenCV supplies visual information to the Game State Provider. A per-value merge could combine memory HP with a screen maximum of 100; pairs make every ratio come from one source. No `PlayerState` change was needed |
+| D63 | Correction C8 (approved, decisions J/L): visual state verification on the raw contributions before the merge; additive `GameState.Verification` (`VisualVerification`, `FactVerification`, `VerificationStatus`); a mismatch is a debounced Warning (`GameState:VisualVerification`); `ActivityKind` gained `VerificationMismatch` / `VerificationRestored` (appended); `HealthRules`: Ready with a mismatch = Warning | Spec 2.1.D "visual state verification". Comparing merged values would let a source agree with itself; debouncing ignores bars animating behind value changes; reporting instead of overriding keeps memory authoritative while making a wrong offset visible |
+| D64 | `HuntingCommand.Sequence` (additive, trailing, default 0) stamped by the Hunting Engine; the Automation Engine ignores commands older than the last applied one or the last Halt | Found by C8's repeated full-suite runs (a Phase 10 pause test failed once): a tick's Attack command committed just before Pause could be delivered after the Halt, so input continued during the pause. Same out-of-order delivery as D61, here a safety issue; the regression tests fail without the fix |
