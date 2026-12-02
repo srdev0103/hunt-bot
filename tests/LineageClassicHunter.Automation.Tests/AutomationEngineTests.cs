@@ -211,6 +211,34 @@ public sealed class AutomationEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task HaltArrivingJustAfterAnInputCompleted_LeavesTheStatusHalted()
+    {
+        var engine = Create();
+        _hunting.Issue(HuntingCommandKind.Execute, DecisionAction.Attack, Monsters.At(101, 100));
+        _input.AfterInput = () => _hunting.Issue(HuntingCommandKind.Halt, DecisionAction.Wait); // Stop pressed meanwhile.
+
+        await engine.TickAsync(Ct);
+
+        Assert.Equal(AutomationStatus.Halted, engine.Current.Status); // Not "Executing" with no command.
+        Assert.Null(engine.Current.Command);
+        Assert.Equal(1, engine.Current.InputsSent); // The input that did go out is still counted.
+        Assert.Contains("Attack click", engine.Current.LastInput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopArrivingJustAfterAKeyPress_LeavesTheStatusHalted()
+    {
+        var engine = Create();
+        _hunting.Issue(HuntingCommandKind.Execute, DecisionAction.UseHealing);
+        _input.AfterInput = () => engine.Halt("Automation stopped.");
+
+        await engine.TickAsync(Ct);
+
+        Assert.Equal(AutomationStatus.Halted, engine.Current.Status);
+        Assert.Equal(1, engine.Current.InputsSent);
+    }
+
+    [Fact]
     public async Task NewCommand_SupersedesTheOldOneImmediately()
     {
         var engine = Create();

@@ -412,12 +412,17 @@ internal sealed partial class AutomationEngine : IAutomationEngine, IDisposable
         lock (_sync)
         {
             _lastInputAt = now;
-            if (ReferenceEquals(_command, command))
+            var current = ReferenceEquals(_command, command);
+            if (current)
             {
                 _nextActionAt = next;
             }
 
-            change = Update(AutomationStatus.Executing, _command, description, _current.InputsSent + 1, null);
+            // The input went out, so it is counted either way. If a Halt (or a newer command) arrived while it was being
+            // sent, that status stands: re-marking "Executing" here would report activity after Stop.
+            change = current
+                ? Update(AutomationStatus.Executing, _command, description, _current.InputsSent + 1, null)
+                : Update(_current.Status, _command, description, _current.InputsSent + 1, _current.Detail);
         }
 
         LogInput(description);

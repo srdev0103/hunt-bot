@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LineageClassicHunter.Detection.Tests" />
+    <!-- System tests replace the screen capture with synthetic frames of a scripted world (decision K). -->
+    <InternalsVisibleTo Include="LineageClassicHunter.IntegrationTests" />
   </ItemGroup>
 
 </Project>

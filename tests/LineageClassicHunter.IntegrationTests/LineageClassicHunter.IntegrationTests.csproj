@@ -1,14 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Phase 10: full-system integration tests. They build the application's real container (composition root and every
-    module) and replace only the outermost edges: the game window (a fake window tracker), the game itself (a scripted
-    world supplied through the public IGameStateDataProvider contract) and the operating system's input queue (a fake
-    SendInput sender, so no real input is ever sent).
+    Full-system integration tests (Phase 10, correction C4). They build the application's real container (composition
+    root and every module) and replace only the outermost edges: the game window (a fake window tracker), the operating
+    system's input queue (a fake SendInput sender, so no real input is ever sent) and the game itself, a scripted world
+    exposed directly as a game-state provider, as process memory inside this test process (read by the real Memory
+    Inspection) and/or as synthetic screen frames (found by the real Detection Engine).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- GameMemoryImage lays out a native block like a game's data, for the real memory-reading path. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

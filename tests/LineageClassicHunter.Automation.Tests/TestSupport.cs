@@ -77,6 +77,9 @@ internal sealed class RecordingInput : IInputController
 
     public InputBlockedException? Throw { get; set; }
 
+    /// <summary>Called after an input completed (e.g. to let a Halt arrive between the input and its bookkeeping).</summary>
+    public Action? AfterInput { get; set; }
+
     public Task MoveToAsync(ScreenPoint point, CancellationToken cancellationToken)
     {
         Actions.Add($"move {point.X},{point.Y}");
@@ -104,11 +107,14 @@ internal sealed class RecordingInput : IInputController
                 Actions.Add("released");
             }
         }
+
+        AfterInput?.Invoke();
     }
 
     public Task PressKeyAsync(int virtualKey, TimeSpan hold, CancellationToken cancellationToken)
     {
         Actions.Add($"key 0x{virtualKey:X2}");
+        AfterInput?.Invoke();
         return Task.CompletedTask;
     }
 }

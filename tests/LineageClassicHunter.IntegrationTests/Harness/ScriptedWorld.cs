@@ -65,7 +65,32 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
     public bool Available
     {
         get { lock (_sync) { return _available; } }
-        set { lock (_sync) { _available = value; } }
+        set
+        {
+            lock (_sync)
+            {
+                _available = value;
+            }
+
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Raised (outside the world's lock) after anything in the world changed; exposures re-publish then.</summary>
+    public event Action? Changed;
+
+    /// <summary>A consistent copy of the world, for exposures that present it to the application (memory, screen).</summary>
+    public WorldSnapshot Snapshot()
+    {
+        lock (_sync)
+        {
+            return new WorldSnapshot(
+                _available,
+                _hp,
+                _playerX,
+                _playerY,
+                [.. _monsters.Values.OrderBy(m => m.Id).Select(m => new MonsterView(m.Id, m.Name, m.X, m.Y, Math.Max(0, m.HpRatio)))]);
+        }
     }
 
     public WorldPosition PlayerPosition
@@ -85,6 +110,8 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
         {
             _monsters[id] = new Monster(id, name, _playerX + dx, _playerY + dy, 1.0);
         }
+
+        Changed?.Invoke();
     }
 
     /// <summary>Adds <paramref name="count"/> monsters spread over a square of the given radius (performance tests).</summary>
@@ -104,6 +131,8 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
         {
             _monsters.Remove(id);
         }
+
+        Changed?.Invoke();
     }
 
     public void SetPlayerHp(int hp)
@@ -112,6 +141,8 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
         {
             _hp = hp;
         }
+
+        Changed?.Invoke();
     }
 
     public GameStateContribution Collect()
@@ -143,6 +174,19 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
 
     /// <summary>A left click at a screen point (called by <see cref="RecordingInputSender"/>).</summary>
     public void OnLeftClick(ScreenPoint point)
+    {
+        ApplyLeftClick(point);
+        Changed?.Invoke();
+    }
+
+    /// <summary>A key press by scan code (called by <see cref="RecordingInputSender"/>).</summary>
+    public void OnKeyDown(ushort scanCode)
+    {
+        ApplyKeyDown(scanCode);
+        Changed?.Invoke();
+    }
+
+    private void ApplyLeftClick(ScreenPoint point)
     {
         lock (_sync)
         {
@@ -187,8 +231,7 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
         }
     }
 
-    /// <summary>A key press by scan code (called by <see cref="RecordingInputSender"/>).</summary>
-    public void OnKeyDown(ushort scanCode)
+    private void ApplyKeyDown(ushort scanCode)
     {
         lock (_sync)
         {
@@ -202,3 +245,9 @@ internal sealed class ScriptedWorld : IGameStateDataProvider
 
     private sealed record Monster(long Id, string Name, double X, double Y, double HpRatio);
 }
+
+/// <summary>A monster as the world presents it (HP ratio 0 = dead).</summary>
+internal sealed record MonsterView(long Id, string Name, double X, double Y, double HpRatio);
+
+/// <summary>A consistent copy of the scripted world.</summary>
+internal sealed record WorldSnapshot(bool Available, int Hp, double PlayerX, double PlayerY, IReadOnlyList<MonsterView> Monsters);

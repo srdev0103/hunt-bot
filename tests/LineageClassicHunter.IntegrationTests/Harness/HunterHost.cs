@@ -9,12 +9,33 @@ using LineageClassicHunter.App.Composition;
 using LineageClassicHunter.App.Settings;
 using LineageClassicHunter.App.Threading;
 using LineageClassicHunter.Automation.Input;
+using LineageClassicHunter.Detection.Capture;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace LineageClassicHunter.IntegrationTests.Harness;
+
+/// <summary>How the scripted world reaches the application (combinable).</summary>
+[Flags]
+internal enum WorldExposure
+{
+    /// <summary>A priority-1000 game-state provider: fastest, for tests of the logic above the Game State Provider.</summary>
+    Direct = 1,
+
+    /// <summary>The player as process memory, read by the real Windows Integration + Memory Inspection (<see cref="GameMemoryImage"/>).</summary>
+    MemoryPlayer = 2,
+
+    /// <summary>Also the monster table in memory (implies <see cref="MemoryPlayer"/>).</summary>
+    MemoryMonsters = 4,
+
+    /// <summary>Monsters as screen pixels, found by the real Detection Engine (<see cref="SyntheticScreen"/>).</summary>
+    Screen = 8,
+
+    /// <summary>Player and monsters through the real memory path.</summary>
+    Memory = MemoryPlayer | MemoryMonsters,
+}
 
 /// <summary>
 /// The whole application, built by the real composition root from the shipped appsettings.json, with only the game
@@ -46,15 +67,32 @@ internal sealed class HunterHost : IAsyncDisposable
     };
 
     private readonly string _folder;
+    private readonly List<IDisposable> _edges;
 
-    private HunterHost(ServiceProvider services, ScriptedWorld world, RecordingInputSender input, SerializingUiDispatcher dispatcher, string folder)
+    private HunterHost(
+        ServiceProvider services,
+        ScriptedWorld world,
+        RecordingInputSender input,
+        SerializingUiDispatcher dispatcher,
+        string folder,
+        GameMemoryImage? memory,
+        SyntheticScreen? screen)
     {
         Services = services;
         World = world;
         Input = input;
         Dispatcher = dispatcher;
         _folder = folder;
+        Memory = memory;
+        Screen = screen;
+        _edges = [.. new IDisposable?[] { memory, screen }.OfType<IDisposable>()];
     }
+
+    /// <summary>The world's memory image, when exposed through memory.</summary>
+    public GameMemoryImage? Memory { get; }
+
+    /// <summary>The world's synthetic screen, when exposed through the screen.</summary>
+    public SyntheticScreen? Screen { get; }
 
     public ServiceProvider Services { get; }
 
@@ -83,15 +121,37 @@ internal sealed class HunterHost : IAsyncDisposable
     /// <param name="settings">Settings applied over <see cref="FastSettings"/> (null values remove a fast setting).</param>
     /// <param name="useGame">False builds the application exactly as shipped: no fake window, world or input.</param>
     /// <param name="configure">Extra registrations made before the composition root (e.g. a failing module).</param>
+    /// <param name="exposure">How the world reaches the application (ignored when <paramref name="useGame"/> is false).</param>
+    /// <param name="screenLabels">Monster names that get a sprite and a detection template (with <see cref="WorldExposure.Screen"/>).</param>
     public static HunterHost Create(
         IReadOnlyDictionary<string, string?>? settings = null,
         bool useGame = true,
-        Action<IServiceCollection>? configure = null)
+        Action<IServiceCollection>? configure = null,
+        WorldExposure exposure = WorldExposure.Direct,
+        IEnumerable<string>? screenLabels = null)
     {
+        if (useGame && exposure.HasFlag(WorldExposure.Screen) && !exposure.HasFlag(WorldExposure.Direct) && !exposure.HasFlag(WorldExposure.MemoryPlayer))
+        {
+            throw new ArgumentException("The screen shows monsters only; the player must come from memory or the direct provider.", nameof(exposure));
+        }
+
         var folder = Path.Combine(Path.GetTempPath(), "LineageClassicHunter.IntegrationTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
 
+        var world = new ScriptedWorld();
+        var memory = useGame && (exposure & WorldExposure.Memory) != 0
+            ? new GameMemoryImage(world, includeMonsters: exposure.HasFlag(WorldExposure.MemoryMonsters))
+            : null;
+        var screen = useGame && exposure.HasFlag(WorldExposure.Screen)
+            ? new SyntheticScreen(world, Path.Combine(folder, "templates"), screenLabels ?? ["Orc"])
+            : null;
+
         var values = new Dictionary<string, string?>(useGame ? FastSettings : new Dictionary<string, string?>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in (memory?.Settings() ?? new Dictionary<string, string?>()).Concat(screen?.Settings() ?? new Dictionary<string, string?>()))
+        {
+            values[key] = value;
+        }
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             values[key] = value;
@@ -102,7 +162,6 @@ internal sealed class HunterHost : IAsyncDisposable
             .AddInMemoryCollection(values.Where(v => v.Value is not null))
             .Build();
 
-        var world = new ScriptedWorld();
         var input = new RecordingInputSender(world);
         var dispatcher = new SerializingUiDispatcher();
         var services = new ServiceCollection();
@@ -111,7 +170,15 @@ internal sealed class HunterHost : IAsyncDisposable
             // Registered first: the modules use TryAdd, so these replace the real window tracker and SendInput sender.
             services.AddSingleton<IWindowTracker, FakeGameWindow>();
             services.AddSingleton<IInputSender>(input);
-            services.AddSingleton<IGameStateDataProvider>(world);
+            if (exposure.HasFlag(WorldExposure.Direct))
+            {
+                services.AddSingleton<IGameStateDataProvider>(world);
+            }
+
+            if (screen is not null)
+            {
+                services.AddSingleton<IScreenCapture>(screen);
+            }
         }
 
         configure?.Invoke(services);
@@ -125,7 +192,7 @@ internal sealed class HunterHost : IAsyncDisposable
         var provider = CompositionRoot.BuildServiceProvider(services);
         world.Projection = provider.GetRequiredService<IOptions<ScreenProjection>>().Value;
         world.HealScanCode = VirtualKeys.TryParse("F5", out var healKey) ? input.ScanCodeOf(healKey) : throw new InvalidOperationException("F5 is not a known key.");
-        return new HunterHost(provider, world, input, dispatcher, folder);
+        return new HunterHost(provider, world, input, dispatcher, folder, memory, screen);
     }
 
     public Task StartAsync() => Application.StartAsync(TestContext.Current.CancellationToken);
@@ -142,7 +209,8 @@ internal sealed class HunterHost : IAsyncDisposable
         }
         finally
         {
-            await Services.DisposeAsync();
+            await Services.DisposeAsync(); // Stops every reader before the edges' memory is freed.
+            _edges.ForEach(e => e.Dispose());
             if (DeleteFolderOnDispose)
             {
                 DeleteFolder(_folder);

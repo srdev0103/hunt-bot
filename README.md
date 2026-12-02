@@ -30,7 +30,14 @@ Architecture and rules: [docs/architecture.md](docs/architecture.md).
 application's clicks and keys) and Windows' input queue (no real input is ever sent). It covers complete hunts from
 game data to clicks and back, healing, pause/resume, losing focus, game outages and recovery, player death, blocked
 input, failing providers and observers, a module failing at startup, shutdown during a hunt, the dashboard showing the
-real services, repeated sessions without thread or handle leaks, and performance budgets. Measured on a desktop: the
+real services, repeated sessions without thread or handle leaks, and performance budgets.
+
+The **boundary tests** go further: the scripted world is exposed the way the real game is. As **process memory** (a
+native block in the test process, laid out like game data behind pointers), it is found by the real Windows Integration
+and read by the real Memory Inspection with `ReadProcessMemory`; as **screen pixels** (synthetic frames with monster
+sprites), it is found by the real Detection Engine (OpenCV template matching) and fused by Tracking. Every module of
+the spec's data flow then takes part, including broken pointers, denied memory access, failing capture and the
+`Simulation` data source. Only the test process's own memory is ever read. Measured on a desktop: the
 whole decision chain takes about 0.3 ms per step with 200 monsters (budget 20 ms; a hunting step is 200 ms).
 
 ### Dashboard

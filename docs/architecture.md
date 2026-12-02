@@ -346,8 +346,9 @@ fields/collections, detection templates) remain in `appsettings.json`.
 | System integration | `IntegrationTests` | The whole container built by `CompositionRoot` from the shipped settings |
 | Architecture | `Architecture.Tests` | Dependency rules, module contracts, no circular references |
 
-**System integration harness.** `HunterHost` registers three edge replacements *before* the composition root (the modules
-use `TryAdd`, so these win) and changes nothing else:
+**System integration harness.** `HunterHost` registers edge replacements *before* the composition root (the modules
+use `TryAdd`, so these win) and changes nothing else. *How the world reaches the application* is chosen per test
+(`WorldExposure`, combinable, D58):
 
 ```
 ScriptedWorld (IGameStateDataProvider, priority 1000) ──► Game State ─► Tracking ─► Decision ─► Hunting ─► Automation
@@ -357,6 +358,16 @@ FakeGameWindow (IWindowTracker): the game window, always "foreground" unless a t
 FakeNativeProcessApi (INativeProcessApi, Windows Integration's lowest layer): a controlled process list, e.g. two game
                      instances, under the real ProcessMonitor (process-selection tests; IVT, D57)
 ```
+
+| Exposure | What replaces the game | Real modules exercised |
+|---|---|---|
+| `Direct` | `ScriptedWorld` as a priority-1000 `IGameStateDataProvider` | Game State (merge/validation) and everything after it |
+| `MemoryPlayer` / `Memory` | `GameMemoryImage`: a native block **in the test process**, laid out like game data (player structure behind a pointer; a pointer table of monster structures with null free slots); configured with absolute pointer paths, process name = the test process | `ProcessMonitor` (real Process API), `MemoryInspector` (`OpenProcess` + `ReadProcessMemory`, pointer resolution, validation, collections), `MemoryDataProvider`, then everything after it |
+| `Screen` | `SyntheticScreen` replaces only `IScreenCapture`: frames with each living monster's sprite where `ScreenProjection` puts it; the sprites are written as template PNGs and loaded through `Detection:Templates` | `MonsterDetector` (OpenCV template matching, projection), visual tracks and fusion in `MonsterTracker` |
+
+The window (`FakeGameWindow`) and the input queue (`RecordingInputSender`) are always replaced; with `Memory | Screen`
+every module of spec 5.1 runs for real. Only the test process's own memory is read, and the slot layout guarantees a
+concurrent read never sees a present monster missing (the tracker treats missing as gone).
 
 The scripted world converts each click back to a world position with the application's own `ScreenProjection`: a
 click on a monster's feet hits it, any other click moves the player. A hunt therefore only succeeds if the whole chain,
@@ -456,3 +467,4 @@ Created ──► Starting ──► Running ──► Stopping ──► Stoppe
 | D55 | Correction C1 (approved): stuck detection measures progress against a baseline (`TargetLock.BaselineHpRatio` / `BaselineDistance`, renamed from `LastHpRatio` / `LastDistance`); new `TargetLock.LastInRangeAt` (optional, trailing) and `Decision:UnknownHpAttackTimeoutSeconds` (default 60 s, `0` = off) | Found by the audit: progress was compared tick to tick, so slow approaches never counted, and a target in range with unknown HP was abandoned after 8 s although being attacked. `LastInRangeAt` was added during implementation: without it, an unknown-HP monster stepping back after a long fight was abandoned instantly |
 | D56 | Correction C2 (approved): `HuntingStatistics.Kills` renamed to `ConfirmedKills`; added `ProbableKills`, `TargetsLost` (trailing, defaults 0) and computed `EstimatedKills`; `Hunting:VanishedKillMaxHpRatio` (0.5) | Found by the audit: every vanished target counted as a kill, including a transiently unavailable game state and monsters leaving the object list. The three counts are exclusive, and probable kills are never counted as confirmed |
 | D57 | Correction C3 (approved): runtime game-instance selection on the dashboard via a separate `ProcessSelectionViewModel` that calls the existing `IProcessMonitor.SelectProcess` / `ClearSelection` (no contract change); `WindowsIntegration` grants `InternalsVisibleTo` to `IntegrationTests` (for `INativeProcessApi`) | Found by the audit: `SelectProcess` had no caller, so with several game instances `SelectionRequired` was a dead end. A separate view model keeps the dashboard focused; selection is locked during a hunt. While testing C3, a C2 race was found and fixed: a target still tracked when the game state became unavailable was dropped unclassified; it is now counted as lost |
+| D58 | Correction C4 (approved): system tests through the real boundaries via `WorldExposure` (`GameMemoryImage` in the test's own process; `SyntheticScreen` replacing `IScreenCapture`); `Detection` grants `InternalsVisibleTo` to `IntegrationTests` | The audit found the Process → Memory → Game State and Detection → Tracking boundaries were never tested together. Repeated full runs then exposed a Phase 8 race, fixed here: an input completing just as Halt/Stop arrived re-marked the automation status `Executing` (with no command); the input is still counted, but the Halt status now stands |
